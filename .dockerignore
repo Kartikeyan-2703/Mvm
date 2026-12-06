@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.gitignore
+.vscode
+*.log
+npm-debug.log*
+.env.local
+.env.*.local
+Dockerfile*
+compose.yaml
+.dockerignore
