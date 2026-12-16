@@ -4,11 +4,13 @@ import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { VehicleCard } from '../components/VehicleCard';
 import { VEHICLES } from '../data/marketplaceData';
+import { useLocationContext } from '../context/locationContextStore';
 
 export function BrowseRentalsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { selectedCity, openLocationModal } = useLocationContext();
 
-  const location = searchParams.get('location') || 'All';
+  const location = searchParams.get('location') ?? selectedCity;
   const vehicleType = searchParams.get('type') || 'All';
   const duration = searchParams.get('duration') || 'All';
 
@@ -23,7 +25,7 @@ export function BrowseRentalsPage() {
 
   function updateQueryParam(key: string, value: string) {
     const next = new URLSearchParams(searchParams);
-    if (value === 'All') {
+    if (value === 'All' && key !== 'location') {
       next.delete(key);
     } else {
       next.set(key, value);
@@ -32,7 +34,7 @@ export function BrowseRentalsPage() {
   }
 
   function resetFilters() {
-    setSearchParams({}, { replace: true });
+    setSearchParams({ location: 'All' }, { replace: true });
     setMaxPrice(5000);
     setReqGenerator(false);
     setReqWater(false);
@@ -80,8 +82,8 @@ export function BrowseRentalsPage() {
 
       <main className="flex-1">
         {/* Top Search Bar Banner */}
-        <section className="bg-surface border-b border-outline-variant py-8 lg:py-10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+        <section className="bg-surface border-b border-outline-variant py-6 lg:py-8">
+          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-4">
             <div>
               <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-on-surface" data-design-text-token="headline-lg">
                 Find Your Perfect Food Vehicle
@@ -90,68 +92,15 @@ export function BrowseRentalsPage() {
                 Compare verified food trucks, carts, and mobile kitchen trailers across Chennai and Tamil Nadu.
               </p>
             </div>
-
-            <div className="bg-surface-low rounded-xl border border-outline-variant p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-              <div className="lg:col-span-4 flex flex-col gap-1">
-                <label htmlFor="top-location" className="text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
-                  Location
-                </label>
-                <select
-                  id="top-location"
-                  value={location}
-                  onChange={(e) => updateQueryParam('location', e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-DEFAULT bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <option value="All">All Tamil Nadu</option>
-                  <option value="Chennai">Chennai</option>
-                  <option value="Coimbatore">Coimbatore</option>
-                  <option value="Madurai">Madurai</option>
-                  <option value="Trichy">Trichy</option>
-                </select>
-              </div>
-              <div className="lg:col-span-4 flex flex-col gap-1">
-                <label htmlFor="top-type" className="text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
-                  Vehicle Type
-                </label>
-                <select
-                  id="top-type"
-                  value={vehicleType}
-                  onChange={(e) => updateQueryParam('type', e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-DEFAULT bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <option value="All">All Vehicle Types</option>
-                  <option value="Food Truck">Food Truck</option>
-                  <option value="Food Cart">Food Cart</option>
-                  <option value="Food Trailer">Food Trailer</option>
-                </select>
-              </div>
-              <div className="lg:col-span-4 flex flex-col gap-1">
-                <label htmlFor="top-duration" className="text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
-                  Rental Duration
-                </label>
-                <select
-                  id="top-duration"
-                  value={duration}
-                  onChange={(e) => updateQueryParam('duration', e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-DEFAULT bg-surface border border-outline-variant text-body-md text-on-surface focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <option value="All">Any Duration</option>
-                  <option value="Daily">Daily</option>
-                  <option value="Weekly">Weekly</option>
-                  <option value="Monthly">Monthly</option>
-                  <option value="Event">Event</option>
-                </select>
-              </div>
-            </div>
           </div>
         </section>
 
         {/* Main Sidebar + Grid */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <section className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Sidebar Filters */}
-            <aside className="lg:col-span-3 bg-surface rounded-xl border border-outline-variant p-5 flex flex-col gap-6">
-              <div className="flex items-center justify-between pb-3 border-b border-outline-variant">
+            <aside className="lg:col-span-3 bg-surface rounded-xl border border-outline-variant p-4 sm:p-5 flex flex-col gap-5">
+              <div className="flex items-center justify-between pb-2.5 border-b border-outline-variant">
                 <h2 className="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">
                   Filters
                 </h2>
@@ -187,7 +136,7 @@ export function BrowseRentalsPage() {
               </div>
 
               {/* Equipment & Setup Checkboxes */}
-              <div className="flex flex-col gap-3 pt-4 border-t border-outline-variant">
+              <div className="flex flex-col gap-2.5 pt-3.5 border-t border-outline-variant">
                 <h3 className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                   Equipment &amp; Utilities
                 </h3>
@@ -254,7 +203,7 @@ export function BrowseRentalsPage() {
               </div>
 
               {/* Rate Tier */}
-              <div className="flex flex-col gap-2 pt-4 border-t border-outline-variant">
+              <div className="flex flex-col gap-2 pt-3.5 border-t border-outline-variant">
                 <h3 className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                   Rate Tier
                 </h3>
@@ -273,11 +222,21 @@ export function BrowseRentalsPage() {
             </aside>
 
             {/* Right Listing Grid */}
-            <div className="lg:col-span-9 flex flex-col gap-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface rounded-xl border border-outline-variant px-5 py-3.5">
-                <p id="results-count" className="text-body-md text-on-surface font-medium" data-design-text-token="body-md">
-                  Showing {filteredVehicles.length} verified vehicle{filteredVehicles.length === 1 ? '' : 's'}
-                </p>
+            <div className="lg:col-span-9 flex flex-col gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface rounded-xl border border-outline-variant px-4 sm:px-5 py-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <p id="results-count" className="text-body-md text-on-surface font-medium" data-design-text-token="body-md">
+                    Showing {filteredVehicles.length} verified vehicle{filteredVehicles.length === 1 ? '' : 's'}
+                    {location !== 'All' ? ` in ${location}` : ''}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openLocationModal}
+                    className="text-label-sm text-primary hover:underline"
+                  >
+                    Switch city
+                  </button>
+                </div>
                 <div className="flex items-center gap-2.5">
                   <label htmlFor="sort-select" className="text-label-sm text-on-surface-variant shrink-0" data-design-text-token="label-sm">
                     Sort by:
@@ -297,7 +256,7 @@ export function BrowseRentalsPage() {
               </div>
 
               {filteredVehicles.length > 0 ? (
-                <div id="vehicle-grid" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
+                <div id="vehicle-grid" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
                   {filteredVehicles.map((v) => (
                     <VehicleCard key={v.id} vehicle={v} badgeTone="success" />
                   ))}
@@ -305,24 +264,37 @@ export function BrowseRentalsPage() {
               ) : (
                 <div
                   id="empty-state"
-                  className="bg-surface rounded-xl border border-outline-variant p-12 text-center flex flex-col items-center gap-3"
+                  className="bg-surface rounded-xl border border-outline-variant p-8 sm:p-10 text-center flex flex-col items-center gap-3"
                 >
                   <span className="material-symbols-outlined text-display-lg text-outline" aria-hidden="true">
                     search_off
                   </span>
                   <h3 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
-                    No vehicles match those filters
+                    No direct vehicles listed in {location === 'All' ? 'your filters' : location}
                   </h3>
                   <p className="text-body-md text-on-surface-variant max-w-md" data-design-text-token="body-md">
-                    Try expanding your location to All Tamil Nadu or clearing one of the equipment filters.
+                    {location !== 'All'
+                      ? `No fleet units are currently stationed in ${location}. Expand to All Cities to view deliverable regional trucks, carts, and trailers.`
+                      : 'Try expanding your location or clearing one of the equipment filters.'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="mt-2 px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg"
-                  >
-                    <span data-design-text-token="label-lg">Reset Filters</span>
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 mt-2">
+                    {location !== 'All' && (
+                      <button
+                        type="button"
+                        onClick={() => updateQueryParam('location', 'All')}
+                        className="px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg"
+                      >
+                        <span data-design-text-token="label-lg">Show All Cities</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="px-5 py-2.5 rounded-full border border-outline-variant bg-surface-low text-on-surface text-label-lg"
+                    >
+                      <span data-design-text-token="label-lg">Reset Filters</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

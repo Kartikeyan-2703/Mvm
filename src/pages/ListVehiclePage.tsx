@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
+import { Footer } from '../components/Footer';
 
 const STEP_TITLES = [
   'Owner Information',
@@ -32,12 +33,12 @@ export function ListVehiclePage() {
     <div className="min-h-screen flex flex-col bg-surface-low text-on-surface font-body antialiased">
       <Navbar activeSection="list" />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+      <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-11">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Benefits Column */}
-          <div className="lg:col-span-5 flex flex-col gap-6">
+          <div className="lg:col-span-5 flex flex-col gap-5">
             <span
-              className="inline-flex items-center gap-1.5 self-start px-3.5 py-1.5 rounded-full bg-accent-container text-on-accent-container text-label-sm"
+              className="inline-flex items-center gap-1.5 self-start px-3 py-1 rounded-full bg-accent-container text-on-accent-container text-label-sm"
               data-design-text-token="label-sm"
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -55,11 +56,11 @@ export function ListVehiclePage() {
               List your food truck, cart or trailer on Moveon and connect with people looking to rent.
             </p>
 
-            <div className="bg-surface rounded-xl border border-outline-variant p-6 flex flex-col gap-4">
+            <div className="bg-surface rounded-xl border border-outline-variant p-4 sm:p-5 flex flex-col gap-3.5">
               <h2 className="font-title text-title-lg text-on-surface" data-design-text-token="title-lg">
                 Why owners list on Moveon
               </h2>
-              <ul className="flex flex-col gap-3.5">
+              <ul className="flex flex-col gap-3">
                 <li className="flex items-start gap-3">
                   <span className="material-symbols-outlined text-primary shrink-0" aria-hidden="true">
                     check_circle
@@ -115,11 +116,11 @@ export function ListVehiclePage() {
           </div>
 
           {/* Right 6-Step Wizard Card */}
-          <div className="lg:col-span-7 bg-surface rounded-xl border border-outline-variant shadow-sm p-6 sm:p-8">
+          <div className="lg:col-span-7 bg-surface rounded-xl border border-outline-variant shadow-sm p-4 sm:p-5">
             {!submitted ? (
               <>
                 {/* Progress Indicator */}
-                <div id="wizard-progress" className="mb-8">
+                <div id="wizard-progress" className="mb-6">
                   <div className="flex items-center justify-between mb-2">
                     <span id="step-label" className="text-label-lg text-primary" data-design-text-token="label-lg">
                       Step {currentStep} of 6 · {STEP_TITLES[currentStep - 1]}
@@ -137,13 +138,13 @@ export function ListVehiclePage() {
                   </div>
                 </div>
 
-                <form id="owner-wizard-form" onSubmit={handleSubmit} className="flex flex-col gap-6">
+                <form id="owner-wizard-form" onSubmit={handleSubmit} className="flex flex-col gap-5">
                   {/* Step 1: Owner Information */}
-                  <div className={`wizard-step flex flex-col gap-4 ${currentStep !== 1 ? 'hidden' : ''}`} data-step="1">
+                  <div className={`wizard-step flex flex-col gap-3.5 ${currentStep !== 1 ? 'hidden' : ''}`} data-step="1">
                     <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
                       Owner Information
                     </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <label className="flex flex-col gap-1.5 sm:col-span-2">
                         <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                           Full Name *
@@ -152,7 +153,7 @@ export function ListVehiclePage() {
                           type="text"
                           required
                           placeholder="e.g. Karthik Sundaram"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
@@ -163,7 +164,7 @@ export function ListVehiclePage() {
                           type="tel"
                           required
                           placeholder="+91 98400 12345"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
@@ -174,7 +175,7 @@ export function ListVehiclePage() {
                           type="tel"
                           required
                           placeholder="+91 98400 12345"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5 sm:col-span-2">
@@ -185,18 +186,18 @@ export function ListVehiclePage() {
                           type="email"
                           required
                           placeholder="owner@example.com"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                     </div>
                   </div>
 
                   {/* Step 2: Vehicle Information */}
-                  <div className={`wizard-step flex flex-col gap-4 ${currentStep !== 2 ? 'hidden' : ''}`} data-step="2">
+                  <div className={`wizard-step flex flex-col gap-3.5 ${currentStep !== 2 ? 'hidden' : ''}`} data-step="2">
                     <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
                       Vehicle Information
                     </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <label className="flex flex-col gap-1.5 sm:col-span-2">
                         <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                           Vehicle Title *
@@ -204,14 +205,14 @@ export function ListVehiclePage() {
                         <input
                           type="text"
                           placeholder="e.g. Urban Pro Food Truck"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
                         <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                           Vehicle Type
                         </span>
-                        <select className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <select className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                           <option>Food Truck</option>
                           <option>Food Cart</option>
                           <option>Food Trailer</option>
@@ -221,7 +222,7 @@ export function ListVehiclePage() {
                         <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                           City
                         </span>
-                        <select className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <select className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                           <option>Chennai</option>
                           <option>Coimbatore</option>
                           <option>Madurai</option>
@@ -235,7 +236,7 @@ export function ListVehiclePage() {
                         <input
                           type="text"
                           placeholder="Street, Area, Landmark, Pincode"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
@@ -245,14 +246,14 @@ export function ListVehiclePage() {
                         <input
                           type="text"
                           placeholder="e.g. 14ft × 7ft × 7.5ft"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
                         <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                           Vehicle Condition
                         </span>
-                        <select className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <select className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                           <option>Brand New / Mint</option>
                           <option>Excellent</option>
                           <option>Good</option>
@@ -265,49 +266,49 @@ export function ListVehiclePage() {
                         <textarea
                           rows={3}
                           placeholder="Describe kitchen layout, ideal cuisines, and highlights..."
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                     </div>
                   </div>
 
                   {/* Step 3: Equipment */}
-                  <div className={`wizard-step flex flex-col gap-4 ${currentStep !== 3 ? 'hidden' : ''}`} data-step="3">
+                  <div className={`wizard-step flex flex-col gap-3.5 ${currentStep !== 3 ? 'hidden' : ''}`} data-step="3">
                     <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
                       Equipment &amp; Utilities
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <label className="flex items-center gap-3 p-3.5 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
+                      <label className="flex items-center gap-3 p-3 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
                         <input type="checkbox" defaultChecked className="rounded text-primary focus:ring-primary" />
                         <span className="text-body-md text-on-surface" data-design-text-token="body-md">
                           Cooking equipment (LPG / Griddle)
                         </span>
                       </label>
-                      <label className="flex items-center gap-3 p-3.5 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
+                      <label className="flex items-center gap-3 p-3 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
                         <input type="checkbox" defaultChecked className="rounded text-primary focus:ring-primary" />
                         <span className="text-body-md text-on-surface" data-design-text-token="body-md">
                           Commercial Refrigerator
                         </span>
                       </label>
-                      <label className="flex items-center gap-3 p-3.5 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
+                      <label className="flex items-center gap-3 p-3 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
                         <input type="checkbox" className="rounded text-primary focus:ring-primary" />
                         <span className="text-body-md text-on-surface" data-design-text-token="body-md">
                           Onboard Generator
                         </span>
                       </label>
-                      <label className="flex items-center gap-3 p-3.5 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
+                      <label className="flex items-center gap-3 p-3 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
                         <input type="checkbox" defaultChecked className="rounded text-primary focus:ring-primary" />
                         <span className="text-body-md text-on-surface" data-design-text-token="body-md">
                           Water Setup (Tank &amp; Sink)
                         </span>
                       </label>
-                      <label className="flex items-center gap-3 p-3.5 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
+                      <label className="flex items-center gap-3 p-3 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
                         <input type="checkbox" defaultChecked className="rounded text-primary focus:ring-primary" />
                         <span className="text-body-md text-on-surface" data-design-text-token="body-md">
                           Electrical Setup (16A / MCB)
                         </span>
                       </label>
-                      <label className="flex items-center gap-3 p-3.5 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
+                      <label className="flex items-center gap-3 p-3 rounded-lg border border-outline-variant cursor-pointer hover:bg-surface-low">
                         <input type="checkbox" defaultChecked className="rounded text-primary focus:ring-primary" />
                         <span className="text-body-md text-on-surface" data-design-text-token="body-md">
                           Exhaust Hood &amp; Blower
@@ -321,17 +322,17 @@ export function ListVehiclePage() {
                       <input
                         type="text"
                         placeholder="e.g. Deep fryer, POS counter, espresso machine"
-                        className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       />
                     </label>
                   </div>
 
                   {/* Step 4: Rental Pricing */}
-                  <div className={`wizard-step flex flex-col gap-4 ${currentStep !== 4 ? 'hidden' : ''}`} data-step="4">
+                  <div className={`wizard-step flex flex-col gap-3.5 ${currentStep !== 4 ? 'hidden' : ''}`} data-step="4">
                     <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
                       Rental Pricing
                     </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <label className="flex flex-col gap-1.5">
                         <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                           Daily Price (₹)
@@ -339,7 +340,7 @@ export function ListVehiclePage() {
                         <input
                           type="number"
                           placeholder="2500"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
@@ -349,7 +350,7 @@ export function ListVehiclePage() {
                         <input
                           type="number"
                           placeholder="15000"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
@@ -359,7 +360,7 @@ export function ListVehiclePage() {
                         <input
                           type="number"
                           placeholder="54000"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5">
@@ -369,14 +370,14 @@ export function ListVehiclePage() {
                         <input
                           type="number"
                           placeholder="15000"
-                          className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </label>
                       <label className="flex flex-col gap-1.5 sm:col-span-2">
                         <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                           Minimum Rental Duration
                         </span>
-                        <select className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <select className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                           <option>1 Day</option>
                           <option>3 Days</option>
                           <option>1 Week</option>
@@ -387,7 +388,7 @@ export function ListVehiclePage() {
                   </div>
 
                   {/* Step 5: Availability */}
-                  <div className={`wizard-step flex flex-col gap-4 ${currentStep !== 5 ? 'hidden' : ''}`} data-step="5">
+                  <div className={`wizard-step flex flex-col gap-3.5 ${currentStep !== 5 ? 'hidden' : ''}`} data-step="5">
                     <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
                       Availability
                     </h2>
@@ -397,27 +398,27 @@ export function ListVehiclePage() {
                       </span>
                       <input
                         type="date"
-                        className="w-full px-4 py-3 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       />
                     </label>
                     <div className="flex flex-col gap-2">
                       <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                         Available Rental Durations
                       </span>
-                      <div className="flex flex-wrap gap-3">
-                        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-outline-variant">
+                      <div className="flex flex-wrap gap-2.5">
+                        <label className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-outline-variant">
                           <input type="checkbox" defaultChecked className="rounded text-primary" />{' '}
                           <span className="text-body-md" data-design-text-token="body-md">
                             Daily
                           </span>
                         </label>
-                        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-outline-variant">
+                        <label className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-outline-variant">
                           <input type="checkbox" defaultChecked className="rounded text-primary" />{' '}
                           <span className="text-body-md" data-design-text-token="body-md">
                             Weekly
                           </span>
                         </label>
-                        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-outline-variant">
+                        <label className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-outline-variant">
                           <input type="checkbox" defaultChecked className="rounded text-primary" />{' '}
                           <span className="text-body-md" data-design-text-token="body-md">
                             Monthly
@@ -425,7 +426,7 @@ export function ListVehiclePage() {
                         </label>
                       </div>
                     </div>
-                    <label className="flex items-center gap-3 p-4 rounded-lg bg-surface-low border border-outline-variant cursor-pointer">
+                    <label className="flex items-center gap-3 p-3.5 rounded-lg bg-surface-low border border-outline-variant cursor-pointer">
                       <input type="checkbox" defaultChecked className="rounded text-primary focus:ring-primary" />
                       <span className="text-body-md text-on-surface" data-design-text-token="body-md">
                         Available for Event Rentals (Corporate, College Fests, Weddings)
@@ -434,11 +435,11 @@ export function ListVehiclePage() {
                   </div>
 
                   {/* Step 6: Photos & Documents */}
-                  <div className={`wizard-step flex flex-col gap-5 ${currentStep !== 6 ? 'hidden' : ''}`} data-step="6">
+                  <div className={`wizard-step flex flex-col gap-4 ${currentStep !== 6 ? 'hidden' : ''}`} data-step="6">
                     <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
                       Photos &amp; Documents
                     </h2>
-                    <label className="border-2 border-dashed border-outline-variant rounded-xl p-6 text-center cursor-pointer hover:border-primary bg-surface-low flex flex-col items-center gap-2">
+                    <label className="border-2 border-dashed border-outline-variant rounded-xl p-5 text-center cursor-pointer hover:border-primary bg-surface-low flex flex-col items-center gap-2">
                       <span className="material-symbols-outlined text-headline-lg text-primary" aria-hidden="true">
                         add_photo_alternate
                       </span>
@@ -490,7 +491,7 @@ export function ListVehiclePage() {
                       type="button"
                       id="prev-btn"
                       onClick={() => setCurrentStep((s) => Math.max(1, s - 1))}
-                      className={`${currentStep === 1 ? 'hidden ' : ''}px-5 py-3 rounded-full border border-outline-variant text-on-surface text-label-lg hover:bg-surface-low`}
+                      className={`${currentStep === 1 ? 'hidden ' : ''}px-5 py-2.5 rounded-full border border-outline-variant text-on-surface text-label-lg hover:bg-surface-low`}
                     >
                       <span data-design-text-token="label-lg">Back</span>
                     </button>
@@ -499,14 +500,14 @@ export function ListVehiclePage() {
                         type="button"
                         id="next-btn"
                         onClick={() => setCurrentStep((s) => Math.min(6, s + 1))}
-                        className={`${currentStep === 6 ? 'hidden ' : ''}px-6 py-3 rounded-full bg-primary text-on-primary text-label-lg hover:bg-primary-hover`}
+                        className={`${currentStep === 6 ? 'hidden ' : ''}px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg hover:bg-primary-hover`}
                       >
                         <span data-design-text-token="label-lg">Next Step</span>
                       </button>
                       <button
                         type="submit"
                         id="submit-btn"
-                        className={`${currentStep !== 6 ? 'hidden ' : ''}px-6 py-3 rounded-full bg-accent text-on-accent text-label-lg hover:opacity-90`}
+                        className={`${currentStep !== 6 ? 'hidden ' : ''}px-5 py-2.5 rounded-full bg-accent text-on-accent text-label-lg hover:opacity-90`}
                       >
                         <span data-design-text-token="label-lg">Submit Listing</span>
                       </button>
@@ -516,7 +517,7 @@ export function ListVehiclePage() {
               </>
             ) : (
               /* Success Screen */
-              <div id="wizard-success" className="py-10 text-center flex flex-col items-center gap-4">
+              <div id="wizard-success" className="py-8 text-center flex flex-col items-center gap-4">
                 <div className="w-16 h-16 rounded-full bg-success-container text-on-success-container flex items-center justify-center">
                   <span className="material-symbols-outlined text-headline-lg" aria-hidden="true">
                     check_circle
@@ -529,11 +530,11 @@ export function ListVehiclePage() {
                   Moveon will review your details and contact you shortly. All submitted listings require admin verification
                   before publication.
                 </p>
-                <div className="flex flex-wrap justify-center gap-3 pt-4">
-                  <Link to="/" className="px-6 py-3 rounded-full bg-primary text-on-primary text-label-lg">
+                <div className="flex flex-wrap justify-center gap-3 pt-3">
+                  <Link to="/" className="px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg">
                     <span data-design-text-token="label-lg">Back to Home</span>
                   </Link>
-                  <Link to="/browse" className="px-6 py-3 rounded-full border border-outline-variant text-on-surface text-label-lg">
+                  <Link to="/browse" className="px-5 py-2.5 rounded-full border border-outline-variant text-on-surface text-label-lg">
                     <span data-design-text-token="label-lg">Explore Marketplace</span>
                   </Link>
                 </div>
@@ -542,6 +543,8 @@ export function ListVehiclePage() {
           </div>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 }
