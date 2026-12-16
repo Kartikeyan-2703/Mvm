@@ -1,0 +1,25 @@
+{
+  "post-edit-format-and-track": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File ./hooks/post-edit.ps1",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "verify-on-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File ./hooks/stop-verify.ps1",
+        "timeout": 60
+      }
+    ]
+  }
+}
