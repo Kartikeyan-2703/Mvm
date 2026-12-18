@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {AdminGate,AdminRequests} from '../components/AdminRequests';
 import { INITIAL_ADMIN_VEHICLES, MONTHLY_VOLUME, type AdminVehicleRow } from '../data/marketplaceData';
 
 type AdminTabId = 'overview' | 'vehicles' | 'owners' | 'enquiries' | 'bookings' | 'commission';
 
 const TAB_TITLES: Record<AdminTabId, string> = {
   overview: 'Marketplace Overview',
-  vehicles: 'Vehicle Listings Management',
+  vehicles: 'Vehicle Listings',
   owners: 'Owner Applications',
   enquiries: 'Customer Enquiries',
   bookings: 'Booking Management',
@@ -40,9 +41,12 @@ const SECONDARY_NAV: NavButtonDef[] = [
 ];
 
 export function AdminDashboardPage() {
+  return <AdminGate>{(name,logout)=><Dashboard name={name} logout={logout}/>}</AdminGate>;
+}
+function Dashboard({name,logout}:{name:string;logout:()=>void}) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
-  const [activeBtnId, setActiveBtnId] = useState('overview');
+  const [activeTab, setActiveTab] = useState<AdminTabId>('vehicles');
+  const [activeBtnId, setActiveBtnId] = useState('vehicles');
   const [vehicles, setVehicles] = useState<AdminVehicleRow[]>(INITIAL_ADMIN_VEHICLES);
   const [vehSearch, setVehSearch] = useState('');
   const [vehStatus, setVehStatus] = useState('All');
@@ -176,12 +180,14 @@ export function AdminDashboardPage() {
               className="px-3 py-1 rounded-full bg-surface-low border border-outline-variant text-label-sm text-on-surface-variant"
               data-design-text-token="label-sm"
             >
-              Chennai Ops · Admin
+              {name}
             </span>
+            <button className="text-sm font-bold" onClick={logout}>Sign out</button>
           </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-8 flex flex-col gap-8">
+          {activeBtnId==='vehicles'?<AdminRequests/>:<strong className="bg-accent-container p-3 rounded-lg">Demo section · Mock data only. Changes are not saved.</strong>}
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
             <section id="tab-overview" className="admin-tab flex flex-col gap-8">
@@ -338,7 +344,7 @@ export function AdminDashboardPage() {
           )}
 
           {/* TAB 2: VEHICLE LISTINGS */}
-          {activeTab === 'vehicles' && (
+          {activeTab === 'vehicles' && activeBtnId!=='vehicles' && (
             <section id="tab-vehicles" className="admin-tab flex flex-col gap-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface p-4 rounded-xl border border-outline-variant">
                 <input

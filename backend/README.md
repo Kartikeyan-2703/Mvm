@@ -1,6 +1,6 @@
 # Moveon listing development
 
-**Verify migrations on Neon — pending.** See [pending setup](../docs/pending-setup.md). The submission API runs locally. No deployment, admin endpoints or AWS infrastructure are included.
+**Verify migrations on Neon — pending.** See [pending setup](../docs/pending-setup.md). Submission, admin review and the published catalogue run locally. No cloud infrastructure is deployed.
 
 ## Run on Windows
 
@@ -72,6 +72,12 @@ SELECT * FROM moveon.published_vehicles;
 ## Boundary for later phases
 
 - The [API tests](tests/phase2.test.mjs) show how verified upload IDs extend the validation fixture. The server checks upload metadata against stored files and binds selected files, owner, listing, rates and all four consent records in one transaction.
-- Call moveon.transition(listing_id, target, cognito_sub, reason) only from a trusted service. Owner resubmission uses a null admin ID after token validation. The database checks transitions and attribution, not caller identity. Cognito, role grants, pricing calculations and API authorization are Phase 4. Do not expose base tables. Only reviewed public text, approved photo keys and customer prices belong in the public API.
+- Call moveon.transition(listing_id, target, cognito_sub, reason) only from a trusted service. Owner resubmission uses a null admin ID after token validation. The database checks transitions and attribution, not caller identity. Replace the development identity adapter with verified Cognito identities before deployment. Do not expose base tables. Only reviewed public text, approved photo keys and customer prices belong in the public API.
 - Phase 5 must check eligibility and record the admin confirmation before deleting objects. The audit guard alone does not perform deletion. No booking state is inferred.
 - Production displays empty rental states until a published-only service is connected. Development marketplace examples are separate from private listing submissions.
+
+## Local listing review
+
+Run `npm run dev:local` at the repository root. Use http://127.0.0.1:5174/list-vehicle to submit test data and /admin to review it. Enter a local name (2–32 letters, digits, underscores or hyphens) and the temporary code printed in the terminal. Keep that code private. Restarting invalidates sessions and links but keeps listings. Use a private window and a different name to test conflicts.
+
+Open a request, start review and select the photos to approve. Inspect each document and check the text and photos for private information. Approve, save pricing and publish. Only photos selected at publication are copied. Check /browse and the vehicle page. Deactivate or archive and refresh the public page. Other dashboard tabs are demos. Use synthetic data only.

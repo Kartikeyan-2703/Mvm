@@ -2,45 +2,33 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
-import { VEHICLES } from '../data/marketplaceData';
+import { useCatalogue, type Rental } from '../services/catalogue';
 
 export function VehicleDetailsPage() {
+  const {items: VEHICLES, message} = useCatalogue();
   const { id } = useParams<{ id: string }>();
-  if (!VEHICLES.length) {
+  const selected = VEHICLES.find(v => v.id === id);
+  if (!selected) {
     return <>
       <Navbar activeSection="details" />
       <main className="p-8">
-        No verified vehicle is available. <Link to="/browse">Browse rentals</Link>
+        {message || 'This vehicle is unavailable.'} <Link to="/browse">Browse rentals</Link>
       </main>
       <Footer />
     </>;
   }
-  return <VehicleDetailsContent key={id ?? 'urban-pro'} id={id} />;
+  return <VehicleDetailsContent key={selected.id} vehicle={selected} vehicles={VEHICLES} />;
 }
 
-function VehicleDetailsContent({ id }: { id?: string }) {
-  const vehicle = VEHICLES.find((v) => v.id === id) ?? VEHICLES[0];
-
+function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles: Rental[] }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [enquirySubmitted, setEnquirySubmitted] = useState(false);
 
   useEffect(() => {
     document.title = `${vehicle.title} — Vehicle Details | Moveon`;
   }, [vehicle.title]);
-
-  const similarOrder = ['mobile-trailer', 'compact-cart', 'coffee-cart'];
-  const similarVehicles =
-    vehicle.id === 'urban-pro'
-      ? similarOrder.map((sid) => VEHICLES.find((v) => v.id === sid)!).filter(Boolean)
-      : VEHICLES.filter((v) => v.id !== vehicle.id).slice(0, 3);
+  const similarVehicles = vehicles.filter(v=>v.id!==vehicle.id && v.city===vehicle.city).slice(0,3);
   const photos = vehicle.gallery;
-  const getPhoto = (idx: number) =>
-    photos[idx] ??
-    (photos.length > 0 ? photos[idx % photos.length] : undefined) ?? {
-      src: vehicle.image,
-      alt: vehicle.title,
-    };
-
   function handleEnquiry(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setEnquirySubmitted(true);
@@ -82,7 +70,7 @@ function VehicleDetailsContent({ id }: { id?: string }) {
                 <span className="material-symbols-outlined text-label-sm" aria-hidden="true">
                   check_circle
                 </span>
-                Available Now
+                {vehicle.availableFrom}
               </span>
             </div>
             <h1 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-on-surface" data-design-text-token="headline-lg">
@@ -97,51 +85,17 @@ function VehicleDetailsContent({ id }: { id?: string }) {
           </div>
         </div>
 
-        {/* 5-Photo Gallery */}
-        <section className="relative grid grid-cols-1 md:grid-cols-4 gap-2.5 rounded-xl overflow-hidden mb-8">
-          <div className="md:col-span-2 md:row-span-2 aspect-[4/3] md:aspect-auto md:h-[380px] bg-surface-container">
-            <img
-              id="gallery-main"
-              src={getPhoto(0).src}
-              alt={getPhoto(0).alt}
-              className="w-full h-full object-cover cursor-pointer"
-              onClick={() => setLightboxIdx(0)}
-            />
-          </div>
-          <div className="aspect-[4/3] md:h-[185px] bg-surface-container">
-            <img
-              src={getPhoto(1).src}
-              alt={getPhoto(1).alt}
-              className="w-full h-full object-cover cursor-pointer"
-              onClick={() => setLightboxIdx(1)}
-            />
-          </div>
-          <div className="aspect-[4/3] md:h-[185px] bg-surface-container">
-            <img
-              src={getPhoto(2).src}
-              alt={getPhoto(2).alt}
-              className="w-full h-full object-cover cursor-pointer"
-              onClick={() => setLightboxIdx(2)}
-            />
-          </div>
-          <div className="aspect-[4/3] md:h-[185px] bg-surface-container">
-            <img
-              src={getPhoto(3).src}
-              alt={getPhoto(3).alt}
-              className="w-full h-full object-cover cursor-pointer"
-              onClick={() => setLightboxIdx(3)}
-            />
-          </div>
-          <div className="relative aspect-[4/3] md:h-[185px] bg-surface-container">
-            <img
-              src={getPhoto(4).src}
-              alt={getPhoto(4).alt}
-              className="w-full h-full object-cover cursor-pointer"
-              onClick={() => setLightboxIdx(4)}
-            />
-            <button
-              type="button"
-              onClick={() => setLightboxIdx(0)}
+        <section aria-label="Vehicle photos" className="relative grid md:grid-cols-4 gap-2.5 rounded-xl overflow-hidden mb-8">
+          {photos.slice(0,5).map((photo,i)=>(
+            <button type="button" key={photo.src} onClick={()=>setLightboxIdx(i)}
+              className={'w-full aspect-[4/3] md:aspect-auto bg-surface-container '+(
+                photos.length===1?'md:col-span-4 md:h-[380px]':
+                photos.length===2||i===0?'md:col-span-2 md:row-span-2 md:h-[380px]':
+                photos.length===3||photos.length===4&&i===1?'md:col-span-2 md:h-[185px]':'md:h-[185px]')}>
+              <img src={photo.src} alt={photo.alt} className="w-full h-full object-cover" />
+            </button>
+          ))}
+          <button type="button" onClick={() => setLightboxIdx(0)}
               className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface text-on-surface border border-outline-variant shadow-sm text-label-sm hover:bg-surface-low"
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -149,7 +103,6 @@ function VehicleDetailsContent({ id }: { id?: string }) {
               </span>
               <span data-design-text-token="label-sm">View all photos</span>
             </button>
-          </div>
         </section>
 
         {/* Main Content + Sticky Enquiry Card */}
@@ -221,30 +174,11 @@ function VehicleDetailsContent({ id }: { id?: string }) {
                 <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
                   Rental Pricing
                 </h2>
-                <div className="flex justify-between py-2 border-b border-outline-variant">
-                  <span className="text-body-md text-on-surface-variant" data-design-text-token="body-md">
-                    Daily rate
-                  </span>
-                  <span className="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">
-                    ₹{vehicle.daily.toLocaleString('en-IN')}
-                  </span>
-                </div>
-                <div className="flex justify-between py-2 border-b border-outline-variant">
-                  <span className="text-body-md text-on-surface-variant" data-design-text-token="body-md">
-                    Weekly rate
-                  </span>
-                  <span className="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">
-                    ₹{vehicle.weekly.toLocaleString('en-IN')}
-                  </span>
-                </div>
-                <div className="flex justify-between py-2 border-b border-outline-variant">
-                  <span className="text-body-md text-on-surface-variant" data-design-text-token="body-md">
-                    Monthly rate
-                  </span>
-                  <span className="font-title text-title-md text-on-surface tabular-nums" data-design-text-token="title-md">
-                    ₹{vehicle.monthly.toLocaleString('en-IN')}
-                  </span>
-                </div>
+                {Object.entries(vehicle.priceLabels).map(([period,label])=>(
+                  <div key={period} className="flex justify-between py-2 border-b border-outline-variant">
+                    <span className="capitalize">{period} rate</span><strong>{label}</strong>
+                  </div>
+                ))}
                 <div className="flex justify-between pt-2">
                   <span className="text-body-md text-on-surface-variant" data-design-text-token="body-md">
                     Refundable security deposit
@@ -288,10 +222,7 @@ function VehicleDetailsContent({ id }: { id?: string }) {
             <div className="flex items-baseline justify-between pb-3 border-b border-outline-variant">
               <div>
                 <span className="font-headline text-headline-md text-on-surface tabular-nums" data-design-text-token="headline-md">
-                  ₹{vehicle.daily.toLocaleString('en-IN')}
-                </span>
-                <span className="text-body-md text-on-surface-variant" data-design-text-token="body-md">
-                  /day
+                  {vehicle.headline}
                 </span>
               </div>
               <span className="px-3 py-1 rounded-full bg-success-container text-on-success-container text-label-sm" data-design-text-token="label-sm">
@@ -308,9 +239,7 @@ function VehicleDetailsContent({ id }: { id?: string }) {
                   id="enq-duration"
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT bg-surface-low border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <option value="Daily">Daily (₹{vehicle.daily.toLocaleString('en-IN')}/day)</option>
-                  <option value="Weekly">Weekly (₹{vehicle.weekly.toLocaleString('en-IN')}/week)</option>
-                  <option value="Monthly">Monthly (₹{vehicle.monthly.toLocaleString('en-IN')}/month)</option>
+                  {Object.entries(vehicle.priceLabels).map(([period,label])=><option key={period} value={period}>{period} ({label})</option>)}
                   <option value="Event">Event Rental</option>
                 </select>
               </label>
@@ -358,9 +287,9 @@ function VehicleDetailsContent({ id }: { id?: string }) {
               </a>
 
               {enquirySubmitted && (
-                <div id="enquiry-success" className="p-3.5 rounded-lg bg-success-container text-on-success-container text-body-md">
+                <div role="status" className="p-3.5 rounded-lg bg-success-container text-on-success-container text-body-md">
                   <span data-design-text-token="body-md">
-                    Enquiry sent! Moveon will confirm availability with the owner within 2 hours.
+                    Online enquiries are unavailable. Your message has not been sent.
                   </span>
                 </div>
               )}
@@ -368,7 +297,7 @@ function VehicleDetailsContent({ id }: { id?: string }) {
           </aside>
         </div>
 
-        {/* Similar Vehicles */}
+        {similarVehicles.length > 0 && (
         <section className="mt-12 pt-8 border-t border-outline-variant">
           <h2 className="font-headline text-headline-md text-on-surface mb-5" data-design-text-token="headline-md">
             Similar Vehicles Nearby
@@ -391,7 +320,7 @@ function VehicleDetailsContent({ id }: { id?: string }) {
                   </p>
                   <div className="flex items-center justify-between pt-2 border-t border-outline-variant">
                     <span className="font-headline text-title-lg tabular-nums" data-design-text-token="title-lg">
-                      ₹{sim.daily.toLocaleString('en-IN')}/day
+                      {sim.headline}
                     </span>
                     <Link to={`/vehicles/${sim.id}`} className="px-4 py-2 rounded-full bg-primary text-on-primary text-label-lg">
                       <span data-design-text-token="label-lg">View Details</span>
@@ -401,7 +330,7 @@ function VehicleDetailsContent({ id }: { id?: string }) {
               </article>
             ))}
           </div>
-        </section>
+        </section>)}
       </main>
 
       <div className="pb-20 lg:pb-0">
@@ -412,11 +341,11 @@ function VehicleDetailsContent({ id }: { id?: string }) {
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-surface border-t border-outline-variant px-4 py-2.5 flex items-center justify-between gap-3">
         <div>
           <p className="font-headline text-title-lg text-on-surface tabular-nums" data-design-text-token="title-lg">
-            ₹{vehicle.daily.toLocaleString('en-IN')}
-            <span className="text-label-sm font-normal text-on-surface-variant">/day</span>
+            {vehicle.headline}
+
           </p>
           <p className="text-label-sm text-primary" data-design-text-token="label-sm">
-            Available Now
+            {vehicle.availableFrom}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -452,10 +381,11 @@ function VehicleDetailsContent({ id }: { id?: string }) {
               close
             </span>
           </button>
+          {photos.length>1 && <button className="absolute right-4 top-1/2 rounded-full bg-white px-4 py-2" onClick={e=>{e.stopPropagation();setLightboxIdx((lightboxIdx+1)%photos.length)}}>Next photo →</button>}
           <img
             id="lightbox-img"
-            src={getPhoto(lightboxIdx).src}
-            alt={getPhoto(lightboxIdx).alt}
+            src={photos[lightboxIdx % photos.length].src}
+            alt={photos[lightboxIdx % photos.length].alt}
             className="max-h-[85vh] max-w-full rounded-lg object-contain"
             onClick={(e) => e.stopPropagation()}
           />

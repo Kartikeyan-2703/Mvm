@@ -5,17 +5,19 @@ import { localStorageAdapter } from './storage.mjs';
 import { testTurnstile } from './turnstile.mjs';
 import { requireLocal } from './local-only.mjs';
 import { listen } from './api.mjs';
+import { localAdminAuth } from './admin-auth.mjs';
 
 export async function startLocal(
   root = fileURLToPath(new URL('.', import.meta.url)),
   challenge = testTurnstile(),
+  auth = localAdminAuth(),
 ) {
   requireLocal();
   const db = await connectDatabase(undefined, join(root, '.pglite'));
   try {
     await migrate(db);
     const storage = await localStorageAdapter(join(root, '.storage'));
-    const server = await listen({ db, storage, challenge });
+    const server = await listen({ db, storage, challenge, auth });
     return {
       db,
       origin: 'http://127.0.0.1:' + server.address().port,

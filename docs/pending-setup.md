@@ -17,6 +17,6 @@ Everything below is pending. Continue local work without accounts or keys. Produ
 
 ## Later phases
 
-- [ ] Phase 4 starts with an admin identity adapter. Verify Cognito MFA, disabled registration, server authorization on every admin operation and Cognito subject IDs in history. Check invalid tokens and notification read tracking. No admin API exists yet.
-- [ ] Verify approval and pricing gates, published-only catalogue responses and CloudFront delivery from the separate published bucket. Only reviewed, processed photos should be copied.
-- [ ] Phase 5 covers single-listing edit links, expiry and revocation, five-minute audited document links, abandoned upload cleanup after 48 hours and audited document deletion after confirmation of no open rental deal. Test retention and recovery.
+- [ ] Replace the local admin identity adapter. Verify Cognito MFA, disabled registration, server authorization on every admin operation and Cognito subject IDs in history. Check invalid tokens and notification read tracking. Verify session expiry, five-minute document links and the audit log with real identities.
+- [ ] Verify approval and pricing gates, published-only catalogue responses and CloudFront delivery from the separate published bucket. Only reviewed, processed photos should be copied. Test immediate withdrawal, cache invalidation, orphan cleanup and concurrent updates on Neon. Review free text and photos for personal information before publication.
+- [ ] Phase 5 covers single-listing edit links, expiry and revocation, abandoned upload cleanup after 48 hours and audited document deletion after confirmation of no open rental deal. Test retention and recovery.

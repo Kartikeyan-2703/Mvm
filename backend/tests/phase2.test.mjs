@@ -11,6 +11,8 @@ import { testTurnstile } from '../turnstile.mjs';
 import { connectDatabase } from '../database.mjs';
 import { localStorageAdapter } from '../storage.mjs';
 import { inspectFile } from '../verify-file.mjs';
+import {localAdminAuth} from '../admin-auth.mjs';
+import {testAdmin} from './admin.mjs';
 
 test('Phone JPEG orientation 6 rotates pixels clockwise before stripping EXIF', async () => {
   const phone = await sharp({ create: { width: 160, height: 80, channels: 3, background: 'blue' } })
@@ -29,6 +31,7 @@ test('Production refuses local adapters', async () => {
   process.env.NODE_ENV = 'production';
   try {
     assert.throws(() => testTurnstile(), /restricted/);
+    assert.throws(() => localAdminAuth(), /restricted/);
     await assert.rejects(connectDatabase(), /restricted/);
     await assert.rejects(localStorageAdapter('ignored'), /restricted/);
     await assert.rejects(startLocal(), /restricted/);
@@ -270,4 +273,9 @@ test('Local listing HTTP flow', async (t) => {
     for (let i = 0; i < 60; i++) await post('uploads/presign', file, 401, '');
     await post('uploads/presign', file, 429, '');
   });
+  await app.close();
+  let clock=Date.now();
+  const auth=localAdminAuth(()=>clock);
+  app=await startLocal(root,challenge,auth);
+  await testAdmin(t,app,auth.code,()=>{clock+=300001;});
 });

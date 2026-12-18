@@ -1,7 +1,9 @@
 import { createServer } from 'vite';
 import { startLocal } from './local.mjs';
 
-const api = await startLocal();
+import { localAdminAuth } from './admin-auth.mjs';
+const auth = localAdminAuth();
+const api = await startLocal(undefined, undefined, auth);
 try {
   // Keep the original Host so the API can check the browser Origin.
   const proxy = { target: api.origin, changeOrigin: false };
@@ -15,6 +17,7 @@ try {
     },
   });
   await vite.listen();
+  console.log('Local admin code (this run only)', auth.code);
   vite.printUrls();
   const {
     rows: [summary],

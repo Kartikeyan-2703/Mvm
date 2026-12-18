@@ -1,0 +1,120 @@
+.requests {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.requests h2 {
+  font:
+    700 21px Sora,
+    sans-serif;
+  letter-spacing: -0.03em;
+}
+.requests h3 {
+  margin: 20px 0 8px;
+  font-weight: bold;
+}
+.requests p,
+.requests dt {
+  color: #526058;
+  font-size: 13px;
+  margin: 5px 0;
+}
+.requests dd {
+  font-weight: 600;
+}
+.requests label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.requests :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0;
+  border: 1px solid #d4ddd7;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 14px;
+}
+.requests input[type='checkbox'] {
+  color: #174c3c;
+  border-radius: 4px;
+}
+.requests button {
+  border: 1px solid #b7ccc4;
+  color: #174c3c;
+  padding: 9px 15px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.requests button.solid,
+.requests button:hover {
+  background: #174c3c;
+  color: white;
+}
+.requests button:disabled {
+  opacity: 0.5;
+}
+.requests [role='alert'] {
+  color: #992805;
+}
+.rq-box,
+.rq-actions {
+  padding: clamp(14px, 2vw, 26px);
+  background: white;
+  border: 1px solid #dfe4df;
+  border-radius: 18px;
+  min-width: 0;
+}
+.rq-chip {
+  background: #e4f5eb;
+  color: #174c3c;
+  padding: 6px 10px;
+  border-radius: 30px;
+  font:
+    700 12px 'Plus Jakarta Sans',
+    sans-serif;
+  letter-spacing: 0;
+  width: fit-content;
+}
+.rq-row,
+.rq-price {
+  border-top: 1px solid #dfe4df;
+  margin-top: 16px;
+  display: grid;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 0;
+  grid-template-columns: 2fr 1.15fr 1fr auto;
+}
+.rq-price {
+  grid-template-columns: 1fr 1.25fr 1fr 1fr;
+}
+.rq-price h2 {
+  color: #174c3c;
+  margin-top: 8px;
+}
+.rq-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  gap: 10px;
+  padding: 12px;
+  box-shadow: 0 4px 22px #12352912;
+}
+@media (max-width: 1150px) {
+  .rq-row,
+  .rq-price {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .rq-row,
+  .rq-price {
+    grid-template-columns: 100%;
+    gap: 8px;
+  }
+  .rq-actions {
+    position: static;
+  }
+}

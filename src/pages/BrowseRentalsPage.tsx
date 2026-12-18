@@ -3,10 +3,11 @@ import { useSearchParams } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { VehicleCard } from '../components/VehicleCard';
-import { VEHICLES } from '../data/marketplaceData';
+import { useCatalogue } from '../services/catalogue';
 import { useLocationContext } from '../context/locationContextStore';
 
 export function BrowseRentalsPage() {
+  const {items: VEHICLES, message} = useCatalogue();
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedCity, openLocationModal } = useLocationContext();
 
@@ -52,7 +53,8 @@ export function BrowseRentalsPage() {
       if (duration !== 'All' && !v.durations.includes(duration as 'Daily' | 'Weekly' | 'Monthly' | 'Event')) {
         return false;
       }
-      if (v.daily > maxPrice) return false;
+      if (maxPrice < 5000 && (!Number.isFinite(v.daily) || v.daily > maxPrice)) return false;
+      if (tier !== 'All' && !Number.isFinite(v.daily)) return false;
       if (reqGenerator && !v.generator) return false;
       if (reqWater && !v.water) return false;
       if (reqElectrical && !v.electrical) return false;
@@ -74,7 +76,7 @@ export function BrowseRentalsPage() {
       return [...result].sort((a, b) => b.addedOrder - a.addedOrder);
     }
     return result;
-  }, [location, vehicleType, duration, maxPrice, reqGenerator, reqWater, reqElectrical, reqChiller, reqEvent, tier, sortBy]);
+  }, [VEHICLES, location, vehicleType, duration, maxPrice, reqGenerator, reqWater, reqElectrical, reqChiller, reqEvent, tier, sortBy]);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface-low text-on-surface font-body antialiased">
@@ -256,7 +258,7 @@ export function BrowseRentalsPage() {
               </div>
 
               {VEHICLES.length === 0 ? (
-                <p role="status">No verified rentals are available yet.</p>
+                <p role="status">{message}</p>
               ) : filteredVehicles.length > 0 ? (
                 <div id="vehicle-grid" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
                   {filteredVehicles.map((v) => (

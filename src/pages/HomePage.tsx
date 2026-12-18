@@ -7,7 +7,7 @@ import { SearchSelect, type SearchSelectOption } from '../components/SearchSelec
 import { VehicleCard } from '../components/VehicleCard';
 import { VehicleCardSkeleton } from '../components/VehicleCardSkeleton';
 import { POPULAR_CITIES, findPopularCityConfig, getCityRecommendation } from '../data/citiesData';
-import { VEHICLES } from '../data/marketplaceData';
+import { useCatalogue } from '../services/catalogue';
 import { useLocationContext } from '../context/locationContextStore';
 import { fetchCityMarketplaceData, type CityMarketplaceResult } from '../services/locationService';
 
@@ -374,6 +374,7 @@ function HeroNavigation() {
 }
 
 export function HomePage() {
+  const {items: VEHICLES, message} = useCatalogue();
   const navigate = useNavigate();
   const { selectedCity, selectedState, openLocationModal } = useLocationContext();
 
@@ -401,7 +402,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedCity, selectedState]);
+  }, [selectedCity, selectedState, VEHICLES]);
 
   const recommendation =
     cityData?.recommendation ?? getCityRecommendation(selectedCity, selectedState);
@@ -796,7 +797,7 @@ export function HomePage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-                {!featuredVehicles.length && <p role="status" className="col-span-full">No verified rentals are available yet.</p>}
+                {!featuredVehicles.length && <p role="status" className="col-span-full">{message}</p>}
                 {featuredVehicles.map((v) => (
                   <VehicleCard
                     key={v.id}

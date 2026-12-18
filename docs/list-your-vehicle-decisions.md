@@ -34,3 +34,9 @@ Phase 1 covers database migrations, status rules and validation. Phase 2 adds up
 ## Open decisions
 
 [TO CONFIRM WITH MOVEON] Eligibility of individuals, businesses and leased vehicles, authorization, document requirements by category (currently optional), listing fees, payout terms, commission calculation basis and rounding, deposit of zero, taxes, delivery and pickup responsibility, permits and insurance, physical inspection policy, past availability dates and seasonal rules, notification process, publication timing, post-publication changes and who updates pricing and availability. FAQ answers, contact information and consent policy texts and versions require approval.
+
+## Phase 4 local review
+
+- Use server sessions and a random per-run local login code for development. Local names identify reviewers for testing only. Replace these with verified Cognito subject IDs before any deployment. Document links are tied to one session and expire in five minutes. Each successful view is audited.
+- The admin selects processed photos before publishing. Withdrawing a listing revokes its public keys and removes the copies. Check the photos and text manually for identifying information.
+- Add a fixed amount or percentage to the owner rate. Round percentage commissions half up to the nearest paise. A customer override takes precedence. Only event rates may be quoted on request. Confirm commercial rules before launch.

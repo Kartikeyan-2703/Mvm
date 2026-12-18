@@ -4,7 +4,7 @@ import { getCityStateBadge } from '../data/citiesData';
 import type { Vehicle } from '../data/marketplaceData';
 
 interface VehicleCardProps {
-  vehicle: Vehicle;
+  vehicle: Vehicle & {headline?: string};
   badgeTone?: 'success' | 'accent';
 }
 
@@ -77,12 +77,11 @@ export function VehicleCard({ vehicle }: VehicleCardProps) {
         <footer className="pt-2.5 border-t border-outline-variant flex items-center justify-between gap-2">
           <div>
             <p className="font-headline text-title-lg text-on-surface tabular-nums" data-design-text-token="title-lg">
-              ₹{vehicle.daily.toLocaleString('en-IN')}
-              <span className="text-body-md font-normal text-on-surface-variant">/day</span>
+              {vehicle.headline ?? ('₹'+vehicle.daily.toLocaleString('en-IN')+'/day')}
             </p>
-            <p className="text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">
+            {Number.isFinite(vehicle.daily) && Number.isFinite(vehicle.weekly) && <p className="text-label-sm text-on-surface-variant tabular-nums" data-design-text-token="label-sm">
               ₹{vehicle.weekly.toLocaleString('en-IN')}/week
-            </p>
+            </p>}
           </div>
           <Link
             to={`/vehicles/${vehicle.id}`}

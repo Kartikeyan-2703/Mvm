@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { ensure, RequestError } from './errors.mjs';
 import { createSubmit } from './submissions.mjs';
 import { createUploads } from './uploads.mjs';
+import { marketplace } from './marketplace.mjs';
 
 async function readBytes(req, limit) {
   const parts = [];
@@ -39,7 +40,7 @@ function limiter() {
   };
 }
 
-export async function listen({ db, storage, challenge }) {
+export async function listen({ db, storage, challenge, auth }) {
   const uploads = createUploads(db, storage, challenge);
   const submit = await createSubmit(db, challenge);
   const limit = limiter();
@@ -49,11 +50,17 @@ export async function listen({ db, storage, challenge }) {
     ['/api/uploads/verify', [60, (token, body) => uploads.verify(token, body.id)]],
     ['/api/listings', [12, submit]],
   ]);
-  async function dispatch(req) {
+  const market = marketplace({ db, storage, auth, json });
+  async function dispatch(req, res) {
     const { headers, url, method } = req;
     const ip = req.socket.remoteAddress;
     ensure(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(headers.host ?? ''), 403);
     ensure(!headers.origin || headers.origin === 'http://' + headers.host, 403);
+    if (url === '/api/local-login' && method === 'POST') {
+      limit(ip, url, 20);
+      return auth.login(await json(req), res);
+    }
+    if (url.startsWith('/api/admin/') || url.startsWith('/api/vehicles')) return market(req, res);
     const put = /^\/local-uploads\/([a-f0-9]{64})$/.exec(url);
     if (put && method === 'PUT') {
       limit(ip, 'put', 60);
@@ -73,7 +80,8 @@ export async function listen({ db, storage, challenge }) {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
     try {
-      res.end(JSON.stringify(await dispatch(req)));
+      const result = await dispatch(req, res);
+      res.end(Buffer.isBuffer(result) ? result : JSON.stringify(result));
     } catch (error) {
       req.resume();
       if (error instanceof RequestError) {

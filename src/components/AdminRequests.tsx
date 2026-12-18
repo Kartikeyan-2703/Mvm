@@ -1,0 +1,552 @@
+import { useState, useEffect, type ReactNode } from 'react';
+import { admin, human, money, type Detail, type Row } from '../services/admin';
+import { calculatePrice } from '../../shared/pricing';
+import { documentTypes } from '../../shared/listingValidation';
+import './requests.css';
+
+export function AdminGate({ children }: { children: (name: string, logout: () => void) => ReactNode }) {
+  const [name, setName] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const reset = () => setName('');
+    window.addEventListener('admin-expired', reset);
+    admin<{ admin: string }>('me')
+      .then((v) => setName(v.admin))
+      .catch(reset);
+    return () => window.removeEventListener('admin-expired', reset);
+  }, []);
+  if (name === null) return <p>Checking session…</p>;
+  if (name)
+    return children(name, () => {
+      void admin('logout', {})
+        .then(() => setName(''))
+        .catch(() => window.location.reload());
+    });
+  return (
+    <main className="requests min-h-screen bg-surface-low grid place-items-center p-4">
+      <form
+        className="rq-box max-w-md grid gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            setName(
+              (await admin<{ admin: string }>('login', Object.fromEntries(new FormData(e.currentTarget))))
+                .admin,
+            );
+            setError('');
+          } catch (err) {
+            setError((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <b className="text-primary">MOVEON · LOCAL ADMIN</b>
+        <h1 className="font-headline text-2xl font-bold">Sign in to review listings</h1>
+        <label>
+          Admin name
+          <input required name="name" pattern="[a-zA-Z0-9_\-]{2,32}" autoComplete="username" />
+        </label>
+        <label>
+          Local code
+          <input required name="password" type="password" autoComplete="off" />
+        </label>
+        <p>Use the temporary code printed by npm run dev:local. This login works only on this computer.</p>
+        {error && <p role="alert">{error}</p>}
+        <button className="solid" disabled={busy}>
+          Sign in
+        </button>
+      </form>
+    </main>
+  );
+}
+
+const labels: Record<string, string> = {
+  under_review: 'Start review',
+  approved: 'Approve',
+  rejected: 'Reject',
+  more_info_required: 'Request more information',
+  published: 'Publish',
+  inactive: 'Deactivate',
+  archived: 'Archive',
+};
+const statuses = ['submitted', ...Object.keys(labels)];
+type Save = (action: string, extra?: Record<string, unknown>) => void;
+
+function Pricing({ detail, save }: { detail: Detail; save: Save }) {
+  const [rates, setRates] = useState(() =>
+    detail.rates.map((r) => {
+      const type = r.commission_type || 'percent';
+      const commission =
+        r.commission_value == null ? '' : String(Number(r.commission_value) / (type === 'fixed' ? 100 : 1));
+      const price = calculatePrice(Number(r.owner_paise), type, commission);
+      return {
+        period: r.period,
+        type,
+        commission,
+        quote: r.quote_required,
+        override:
+          r.customer_paise != null && Number(r.customer_paise) !== price?.calculated
+            ? String(Number(r.customer_paise) / 100)
+            : '',
+      };
+    }),
+  );
+  const allowed = ['approved', 'inactive', 'published'].includes(detail.listing.status);
+  return (
+    <section className="rq-box">
+      <h2>Rental pricing</h2>
+      <p>Commission is added to the owner rate. Enter an override only to change the final customer price.</p>
+      {rates.map((r, i) => {
+        const orig = detail.rates[i];
+        const update = (change: Partial<typeof r>) =>
+          setRates(rates.map((v, j) => (i === j ? { ...v, ...change } : v)));
+        const price = calculatePrice(Number(orig.owner_paise), r.type, r.commission, r.override);
+        return (
+          <div key={r.period} className="rq-price">
+            <div>
+              <b>{human(r.period)} · Owner rate</b>
+              <h2>{money(orig.owner_paise)}</h2>
+              {orig.needs_recheck && <strong>Recheck required</strong>}
+            </div>
+            <div>
+              <b>Commission</b>
+              <div className="flex gap-2">
+                <select
+                  aria-label={r.period + ' commission type'}
+                  value={r.type}
+                  disabled={r.quote}
+                  onChange={(e) => update({ type: e.target.value })}
+                >
+                  <option value="percent">%</option>
+                  <option value="fixed">₹</option>
+                </select>
+                <input
+                  aria-label={r.period + ' commission'}
+                  disabled={r.quote}
+                  inputMode="decimal"
+                  value={r.commission}
+                  onChange={(e) => update({ commission: e.target.value })}
+                />
+              </div>
+            </div>
+            <div>
+              <b>Customer price</b>
+              <h2>{r.quote ? 'Quote' : price ? money(price.final) : '—'}</h2>
+              {!r.quote && price && r.override && <small>Calculated {money(price.calculated)}</small>}
+            </div>
+            <div>
+              <label>
+                Override (₹)
+                <input
+                  disabled={r.quote}
+                  placeholder="Optional"
+                  inputMode="decimal"
+                  value={r.override}
+                  onChange={(e) => update({ override: e.target.value })}
+                />
+              </label>
+              {r.period === 'event' && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={r.quote}
+                    disabled={orig.owner_paise == null}
+                    onChange={(e) => update({ quote: e.target.checked })}
+                  />{' '}
+                  Quote required
+                </label>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {allowed ? (
+        <button className="solid" onClick={() => save('price', { rates })}>
+          Save pricing
+        </button>
+      ) : (
+        <p>Pricing is available after approval.</p>
+      )}
+    </section>
+  );
+}
+function Facts({ data }: { data: object }) {
+  return (
+    <dl className="grid sm:grid-cols-2 gap-3 mt-3">
+      {Object.entries(data)
+        .filter(
+          ([k, v]) =>
+            v != null &&
+            ![
+              'id',
+              'owner_id',
+              'idempotency_key',
+              'revision',
+              'reference',
+              'submitted_at',
+              'status',
+            ].includes(k),
+        )
+        .map(([k, v]) => (
+          <div key={k}>
+            <dt>{human(k.replace('_paise', ''))}</dt>
+            <dd>
+              {k.endsWith('_paise')
+                ? money(Number(v))
+                : Array.isArray(v)
+                  ? v.map(human).join(', ') || 'None'
+                  : typeof v === 'boolean'
+                    ? v
+                      ? 'Yes'
+                      : 'No'
+                    : String(v)}
+            </dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (message: string) => void }) {
+  const [tab, setTab] = useState('Details');
+  const [reason, setReason] = useState('');
+  const [photos, setPhotos] = useState<string[]>(d.files.filter((f) => f.approved_by).map((f) => f.id));
+  const [note, setNote] = useState('');
+  const l = d.listing;
+  const documents = d.files.filter((f) => f.kind === 'document');
+  async function open(id: string) {
+    const win = window.open('about:blank', '_blank');
+    if (!win) return fail('Allow popups to view documents.');
+    win.opener = null;
+    try {
+      win.location.replace((await admin<{ url: string }>('links/' + id, {})).url);
+    } catch (e) {
+      win.close();
+      fail((e as Error).message);
+    }
+  }
+  return (
+    <>
+      <div className="flex flex-wrap gap-2 my-4">
+        {['Details', 'Pricing', 'Notes & history', 'Edit details'].map((v) => (
+          <button key={v} className={tab === v ? 'solid' : ''} onClick={() => setTab(v)}>
+            {v}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4">
+        {tab === 'Details' && (
+          <>
+            <section className="rq-box">
+              <h2>Vehicle photos</h2>
+              <p>
+                Check photos and public text for personal information before publishing. Only selected photos
+                will be published.
+              </p>
+              <div className="grid sm:grid-cols-3 gap-4 mt-3">
+                {d.files
+                  .filter((f) => f.kind === 'photo')
+                  .map((f) => (
+                    <label key={f.id}>
+                      <a href={'/api/admin/photos/' + f.id} target="_blank" rel="noreferrer">
+                        <img
+                          className="w-full aspect-video object-cover rounded-lg mb-2"
+                          src={'/api/admin/photos/' + f.id}
+                          alt={f.display_name}
+                        />
+                      </a>
+                      <input
+                        type="checkbox"
+                        checked={photos.includes(f.id)}
+                        disabled={['published', 'archived'].includes(l.status)}
+                        onChange={(e) =>
+                          setPhotos(e.target.checked ? [...photos, f.id] : photos.filter((id) => id !== f.id))
+                        }
+                      />{' '}
+                      Approve photo {f.cover ? '· Cover' : ''}
+                    </label>
+                  ))}
+              </div>
+            </section>
+            <div className="grid lg:grid-cols-2 gap-4">
+              <section className="rq-box">
+                <h2>Owner</h2>
+                <Facts data={d.owner} />
+                {d.matches.map((m) => (
+                  <div className="bg-accent-container p-3 rounded-lg mt-4" key={m.id}>
+                    <b>Possible existing owner</b>
+                    <p>
+                      {m.full_name} · {m.mobile} · {m.email}
+                    </p>
+                    <button
+                      onClick={() => {
+                        if (confirm('Link this request to ' + m.full_name + '?'))
+                          save('link', { owner: m.id });
+                      }}
+                    >
+                      Link owner
+                    </button>
+                  </div>
+                ))}
+              </section>
+              <section className="rq-box">
+                <h2>Verification documents</h2>
+                <p>Private links expire after five minutes. Each view is recorded.</p>
+                {documents.map((f) => (
+                  <button className="my-2" key={f.id} onClick={() => open(f.id)}>
+                    {human(f.document_type)} · {f.display_name} ↗ {f.expiry?.slice(0, 10)}
+                  </button>
+                ))}
+                <h3>Missing · optional at submission</h3>
+                <p>
+                  {documentTypes
+                    .filter((t) => t !== 'other' && !documents.some((f) => f.document_type === t))
+                    .map(human)
+                    .join(' · ') || 'None'}
+                </p>
+              </section>
+            </div>
+            <section className="rq-box">
+              <h2>Vehicle details</h2>
+              <Facts data={l} />
+            </section>
+          </>
+        )}
+        {tab === 'Pricing' && <Pricing key={l.revision} detail={d} save={save} />}
+        {tab === 'Edit details' && (
+          <form
+            className="rq-box grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save('edit', Object.fromEntries(new FormData(e.currentTarget)));
+            }}
+          >
+            <h2>Public details</h2>
+            <p>Keep owner contact details, registration and exact address private.</p>
+            {(['title', 'summary', 'description'] as const).map((k) => (
+              <label key={k}>
+                {human(k)}
+                <textarea required name={k} defaultValue={l[k]} />
+              </label>
+            ))}
+            <button className="solid">Save details</button>
+          </form>
+        )}
+        {tab === 'Notes & history' && (
+          <section className="rq-box">
+            <h2>Internal notes</h2>
+            <textarea aria-label="Internal note" value={note} onChange={(e) => setNote(e.target.value)} />
+            <button
+              onClick={() => {
+                save('note', { note });
+                setNote('');
+              }}
+            >
+              Add note
+            </button>
+            {d.notes.map((n, i) => (
+              <p key={i}>
+                {n.admin_id} · {n.note}
+              </p>
+            ))}
+            <h3>Full history</h3>
+            {d.history.map((h, i) => (
+              <div key={i} className="py-3 border-t">
+                <b>{human(h.action)}</b> · {h.admin_id || 'Owner'} · {new Date(h.time).toLocaleString()}
+                <p>{h.note}</p>
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
+      {d.transitions.length > 0 && (
+        <div className="rq-actions">
+          {d.transitions.includes('rejected') && (
+            <input
+              aria-label="Decision reason"
+              placeholder="Reason required for rejection or more information"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+          {d.transitions.map((action) => (
+            <button
+              key={action}
+              className={['approved', 'published', 'under_review'].includes(action) ? 'solid' : ''}
+              onClick={() => {
+                if (!['archived', 'inactive'].includes(action) || confirm(labels[action] + ' this vehicle?'))
+                  save(action, {
+                    photos,
+                    reason: ['rejected', 'more_info_required'].includes(action) ? reason : '',
+                  });
+              }}
+            >
+              {labels[action]}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+export function AdminRequests() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [messages, setMessages] = useState<{ id: string; listing_id: string; read_at: string }[]>([]);
+  const [filters, setFilters] = useState({ status: '', city: '', category: '' });
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const [detail, setDetail] = useState<Detail>();
+  const [notice, setNotice] = useState('');
+  async function load(id?: string, body?: object) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = id ? await admin<Detail>('requests/' + id, body) : undefined;
+      if (id && result)
+        for (const m of messages.filter((v) => v.listing_id === id && !v.read_at))
+          await admin('read/' + m.id, {});
+      setDetail(result);
+      setRows(await admin<Row[]>('requests'));
+      setMessages(await admin<typeof messages>('notifications'));
+      if (body) setNotice('Saved');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    let live = true;
+    Promise.all([admin<Row[]>('requests'), admin<typeof messages>('notifications')])
+      .then(([list, notes]) => {
+        if (live) {
+          setRows(list);
+          setMessages(notes);
+        }
+      })
+      .catch((e) => {
+        if (live) setError(e.message);
+      })
+      .finally(() => {
+        if (live) setBusy(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const shown = rows.filter(
+    (r) =>
+      Object.entries(filters).every(([k, v]) => !v || r[k as keyof Row] === v) &&
+      [r.reference, r.title, r.full_name, r.city]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
+  const unread = messages.filter((m) => !m.read_at);
+  return (
+    <fieldset className="requests min-w-0" disabled={busy}>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        {detail ? (
+          <button onClick={() => load()}>← All requests</button>
+        ) : (
+          <h2>
+            Listing requests <span className="rq-chip">{unread.length} new</span>
+          </h2>
+        )}
+        <div>
+          {busy ? 'Loading…' : notice} <button onClick={() => load(detail?.listing.id)}>Reload</button>
+        </div>
+      </div>
+      {error && (
+        <p className="sticky top-0 bg-white p-3 z-10" role="alert">
+          {error} <button onClick={() => load(detail?.listing.id)}>Reload request</button>
+        </p>
+      )}
+      {detail ? (
+        <>
+          <h2 className="mt-5">
+            {detail.listing.title} <span className="rq-chip">{human(detail.listing.status)}</span>
+          </h2>
+          <p>
+            {detail.listing.reference} · {detail.listing.city}
+          </p>
+          <RequestDetail
+            key={detail.listing.id}
+            d={detail}
+            fail={setError}
+            save={(action, fields) =>
+              load(detail.listing.id, { action, revision: detail.listing.revision, ...fields })
+            }
+          />
+        </>
+      ) : (
+        <>
+          <div className="rq-box mt-5">
+            <div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-5">
+              <label className="xl:col-span-2">
+                Search
+                <input
+                  placeholder="Vehicle, owner or reference"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+              {(['status', 'city', 'category'] as const).map((k) => (
+                <label key={k}>
+                  {human(k)}
+                  <select
+                    value={filters[k]}
+                    onChange={(e) => setFilters({ ...filters, [k]: e.target.value })}
+                  >
+                    <option value="">All</option>
+                    {(k === 'status' ? statuses : [...new Set(rows.map((r) => r[k]))]).map((v) => (
+                      <option key={v} value={v}>
+                        {human(v)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <p>{shown.length} requests · Newest first</p>
+            {shown.map((r) => (
+              <div key={r.id} className="rq-row">
+                <div className="flex items-center gap-3">
+                  {r.photo && (
+                    <img
+                      className="rounded-lg object-cover w-20 h-16"
+                      src={'/api/admin/photos/' + r.photo}
+                      alt=""
+                    />
+                  )}
+                  <div>
+                    <b>{r.title}</b>
+                    <p>
+                      {r.reference} · {human(r.category)}
+                    </p>
+                  </div>
+                </div>
+                <div>
+                  {r.full_name}
+                  <p>
+                    {r.city} · {new Date(r.submitted_at).toLocaleDateString('en-IN')}
+                  </p>
+                </div>
+                <span className="rq-chip">
+                  {unread.some((m) => m.listing_id === r.id) ? '● ' : ''}
+                  {human(r.status)}
+                </span>
+                <button onClick={() => load(r.id)}>Open request →</button>
+              </div>
+            ))}
+            {!busy && !shown.length && <p>No matching listing requests.</p>}
+          </div>
+        </>
+      )}
+    </fieldset>
+  );
+}
