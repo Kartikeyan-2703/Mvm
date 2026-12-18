@@ -1,0 +1,26 @@
+# Moveon listing decisions
+
+These ten decisions override the build brief, which overrides [the specification](list-your-vehicle-spec.md). The subsequent Phase 1 database decision below supersedes point 10 for local verification.
+
+1. Backend: create it in this repo under backend/. No separate backend, Neon schema or admin auth exists.
+2. Admin auth: AWS Cognito, admins only, self sign-up disabled, MFA on. Verify the token on the server for every admin endpoint. Build it at the start of Phase 4. Until then, no admin endpoint may be deployed. Store the Cognito user ID as the admin ID in history and audit tables.
+3. Storage: S3. One private bucket for all uploads and a separate one for published photos, served through CloudFront. Both buckets block public access.
+4. There is no bookings table, so the system can't know if a rental deal is open. For now, "Delete documents" needs the listing to be archived or rejected, plus an admin confirming "No rental deal is open". Log who confirmed.
+5. Resize photos and strip EXIF one at a time in the verify step, not all at publish. Publishing only copies the finished files.
+6. Turnstile tokens are single-use and expire quickly. Verify one when the upload session starts and a fresh one at final submission. Presign and verify calls must require a valid upload session.
+7. Add the missing endpoints: create upload session, and list / mark-read admin notifications.
+8. Use Neon's pooled connection string for Lambda and the direct one for migrations.
+9. Never show mock vehicles in production. Keep them as development seed data and add a proper empty state to Home and Browse.
+10. Everything must run locally first, using a Neon dev branch. Define AWS resources as code (AWS SAM). Do not create or deploy any AWS resource without asking me.
+
+## Phase 1 database amendment
+
+Use PGlite as a development dependency for local tests only. Run the real PostgreSQL migrations, without extensions. Keep connection selection in one module. Use NEON_DEV_DATABASE_URL for the direct Neon development connection. Verify migrations on Neon remains pending until that run passes.
+
+## Release boundaries
+
+Phase 1 covers database migrations, status rules and validation. Phase 2 adds upload sessions, verification and submission. Phase 3 builds the six-step form. Phase 4 starts with Cognito before admin review, notifications, pricing, publishing and public data integration. Phase 5 covers private edit links, document deletion and abandoned uploads. Stop after each phase.
+
+## Open decisions
+
+[TO CONFIRM WITH MOVEON] Eligibility of individuals, businesses and leased vehicles, authorization, document requirements by category (currently optional), listing fees, payout terms, commission calculation basis and rounding, deposit of zero, taxes, delivery and pickup responsibility, permits and insurance, physical inspection policy, past availability dates and seasonal rules, notification process, publication timing, post-publication changes and who updates pricing and availability. FAQ answers, contact information and consent policy texts and versions require approval.
