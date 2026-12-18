@@ -11,27 +11,16 @@ export function ContactPage() {
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('Vehicle Rental Enquiry');
   const [message, setMessage] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (import.meta.env.PROD) {
-      setError('Online enquiries are unavailable. Please use the phone or WhatsApp link.');
-      return;
-    }
-    setError(null);
-
     if (!name.trim() || !phone.trim() || !message.trim()) {
       setError('Please enter your name, phone number, and message.');
       return;
     }
 
-    setIsSubmitting(true);
-    await new Promise((resolve) => window.setTimeout(resolve, 350));
-    setIsSubmitting(false);
-    setSubmitted(true);
+    setError('Online enquiries are unavailable. Nothing was sent. Please call us or use the WhatsApp link.');
   }
 
   return (
@@ -127,7 +116,7 @@ export function ContactPage() {
               Share your target city ({selectedCity}), launch dates, or custom fabrication requirements.
             </p>
 
-            <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5" noValidate>
+            <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5" noValidate>
               <label className="flex flex-col gap-1.5">
                 <span className="text-label-lg text-on-surface">Your Name *</span>
                 <input
@@ -198,27 +187,14 @@ export function ContactPage() {
               <div className="sm:col-span-2 pt-1">
                 <button
                   type="submit"
-                  disabled={isSubmitting}
                   className="w-full px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg hover:bg-primary-hover disabled:opacity-60 transition-colors"
                 >
-                  {isSubmitting ? 'Recording Enquiry…' : 'Submit Enquiry'}
+                  Submit Enquiry
                 </button>
               </div>
             </form>
 
-            {submitted && (
-              <div
-                role="status"
-                className="mt-4 p-4 rounded-xl bg-success-container text-on-success-container flex items-center gap-3"
-              >
-                <span className="material-symbols-outlined shrink-0" aria-hidden="true">
-                  check_circle
-                </span>
-                <span className="text-body-md">
-                  Enquiry recorded in preview mode for <strong>{selectedCity}</strong>. Backend CRM dispatch will be connected in the API integration phase.
-                </span>
-              </div>
-            )}
+
           </div>
         </section>
       </main>

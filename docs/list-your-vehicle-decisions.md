@@ -40,3 +40,9 @@ Phase 1 covers database migrations, status rules and validation. Phase 2 adds up
 - Use server sessions and a random per-run local login code for development. Local names identify reviewers for testing only. Replace these with verified Cognito subject IDs before any deployment. Document links are tied to one session and expire in five minutes. Each successful view is audited.
 - The admin selects processed photos before publishing. Withdrawing a listing revokes its public keys and removes the copies. Check the photos and text manually for identifying information.
 - Add a fixed amount or percentage to the owner rate. Round percentage commissions half up to the nearest paise. A customer override takes precedence. Only event rates may be quoted on request. Confirm commercial rules before launch.
+
+## Phase 5 local corrections
+
+- The request action issues a 256-bit secret displayed once. Store only its SHA-256 digest. Revocation follows replacement or resubmission. The seven-day lifetime is 168 hours.
+- The URL fragment carries the secret. Send it in a POST body. Keep request bodies and clipboard content private. Corrections bypass browser drafts and require fresh declarations. Rates and charges remain read-only. Correcting contact details creates a separate profile to protect other listings.
+- Replaced files stay private. Document deletion includes prior versions and requires rejection or archival plus an attributed no-open-deal confirmation. The cleanup job handles expired unsubmitted sessions only.

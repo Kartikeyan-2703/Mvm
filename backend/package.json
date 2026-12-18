@@ -6,8 +6,9 @@
     "node": ">=24"
   },
   "scripts": {
+    "cleanup": "node cleanup.mjs",
     "migrate": "node --env-file-if-exists=.env.local migrate.mjs",
-    "test": "node --test tests/phase1.test.mjs tests/phase2.test.mjs",
+    "test": "node --test tests/phase1.test.mjs tests/phase2.test.mjs tests/phase5.test.mjs",
     "test:neon": "node --env-file-if-exists=.env.local --test tests/neon.test.mjs"
   },
   "devDependencies": {

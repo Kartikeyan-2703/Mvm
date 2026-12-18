@@ -218,7 +218,7 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
           </div>
 
           {/* Sticky Desktop Enquiry Card */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-20 bg-surface rounded-xl border border-outline-variant shadow-md p-4 sm:p-5 flex flex-col gap-4">
+          <aside id="enquiry" className="scroll-mt-20 lg:col-span-4 lg:sticky lg:top-20 bg-surface rounded-xl border border-outline-variant shadow-md p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex items-baseline justify-between pb-3 border-b border-outline-variant">
               <div>
                 <span className="font-headline text-headline-md text-on-surface tabular-nums" data-design-text-token="headline-md">
@@ -240,7 +240,6 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT bg-surface-low border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {Object.entries(vehicle.priceLabels).map(([period,label])=><option key={period} value={period}>{period} ({label})</option>)}
-                  <option value="Event">Event Rental</option>
                 </select>
               </label>
 
@@ -287,7 +286,7 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
               </a>
 
               {enquirySubmitted && (
-                <div role="status" className="p-3.5 rounded-lg bg-success-container text-on-success-container text-body-md">
+                <div role="alert" className="p-3.5 rounded-lg bg-surface-low text-on-surface text-body-md">
                   <span data-design-text-token="body-md">
                     Online enquiries are unavailable. Your message has not been sent.
                   </span>
@@ -354,7 +353,7 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
           </a>
           <button
             type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            onClick={() => document.getElementById('enquiry')?.scrollIntoView()}
             className="px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg"
           >
             <span data-design-text-token="label-lg">Enquire Now</span>

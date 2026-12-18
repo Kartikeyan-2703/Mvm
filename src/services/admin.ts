@@ -19,6 +19,8 @@ export interface Rate {
   needs_recheck: boolean;
 }
 export interface Detail {
+  editToken?:string;
+  hasDocuments:boolean;
   listing: Row & { revision: number; summary: string; description: string };
   owner: Record<string, string>;
   matches: Record<string, string>[];

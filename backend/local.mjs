@@ -1,3 +1,4 @@
+import {finishRemovals} from './retention.mjs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { connectDatabase, migrate } from './database.mjs';
@@ -17,6 +18,7 @@ export async function startLocal(
   try {
     await migrate(db);
     const storage = await localStorageAdapter(join(root, '.storage'));
+    await finishRemovals(db,storage);
     const server = await listen({ db, storage, challenge, auth });
     return {
       db,

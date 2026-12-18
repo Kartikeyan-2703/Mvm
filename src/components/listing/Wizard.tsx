@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { POPULAR_CITIES } from '../../data/citiesData';
-import { listingService } from '../../services/listingService';
+import { listingService, type Correction } from '../../services/listingService';
 import { unavailable } from '../../services/listingApi';
 import { validateSubmission } from '../../../shared/listingValidation';
 import { answersWithDefaults, headings, normalize, sections, steps, type Answers } from './model';
 import { Fields } from './Fields';
 import { Uploads } from './Uploads';
 import { Review } from './Review';
-import { metadata, useAttachments } from './attachments';
+import { metadata, useAttachments, type Attachment } from './attachments';
 
 const storageKey = 'moveon.listing.v1';
 function readDraft(): Answers {
@@ -29,8 +29,16 @@ const fallback = POPULAR_CITIES.filter((c) => c.state === 'Tamil Nadu')
   .map((c) => c.name)
   .concat(['Trichy', 'Tiruchirappalli']);
 
-export function Wizard() {
-  const [raw, setRaw] = useState(readDraft);
+export function Wizard({
+  edit,
+  initialFiles,
+  initialAnswers,
+}: {
+  edit?: Correction;
+  initialFiles?: Attachment[];
+  initialAnswers?: Answers;
+}) {
+  const [raw, setRaw] = useState(() => initialAnswers ?? readDraft());
   const [currentYear] = useState(() => new Date().getFullYear());
   const [saved, setSaved] = useState(true);
   const [step, setStep] = useState(0);
@@ -50,7 +58,7 @@ export function Wizard() {
       state === 'Tamil Nadu' && cities.some((c) => c.toLowerCase() === city.toLowerCase()),
     currentYear,
   };
-  const files = useAttachments();
+  const files = useAttachments(initialFiles);
   const answers = answersWithDefaults(raw);
   const pages = sections(answers, cities);
   const fields = pages.map((p) => p.flatMap((s) => s.fields));
@@ -90,7 +98,7 @@ export function Wizard() {
     setRaw(next);
     setError('');
     // Files and consent decisions must be selected again after reload.
-    if (path.startsWith('consents.')) return;
+    if (edit || path.startsWith('consents.')) return;
     try {
       const draft = Object.fromEntries(Object.entries(next).filter(([k]) => !k.startsWith('consents.')));
       localStorage.setItem(storageKey, JSON.stringify(draft));
@@ -139,9 +147,9 @@ export function Wizard() {
     setBusy(true);
     try {
       key.current ||= crypto.randomUUID();
-      const result = await listingService.submit(payload, key.current, await files.session());
+      const result = await listingService.submit(payload, key.current, await files.session(), edit);
       try {
-        localStorage.removeItem(storageKey);
+        if (!edit) localStorage.removeItem(storageKey);
         setSaved(true);
       } catch {
         setSaved(false);
@@ -157,7 +165,7 @@ export function Wizard() {
       setBusy(false);
     }
   }
-  const props = { answers, set, errors: attempt ? validation : {} };
+  const props = { correcting: !!edit, answers, set, errors: attempt ? validation : {} };
   return (
     <div id="listing" tabIndex={-1}>
       {reference ? (
@@ -172,9 +180,7 @@ export function Wizard() {
               Could not clear your draft. Clear this site’s storage before sharing your device.
             </p>
           )}
-          <p>
-            This local request is private. It has not been sent to the live Moveon team or published.
-          </p>
+          <p>This local request is private. It has not been sent to the live Moveon team or published.</p>
           <Link to="/" className="lv-primary">
             Back to home
           </Link>
@@ -191,7 +197,12 @@ export function Wizard() {
             <ol>
               {steps.map((name, i) => (
                 <li key={name} aria-current={step === i ? 'step' : undefined}>
-                  <button type="button" disabled={busy || i >= step} onClick={() => go(i)} aria-label={name}>
+                  <button
+                    type="button"
+                    disabled={busy || (!edit && i >= step)}
+                    onClick={() => go(i)}
+                    aria-label={name}
+                  >
                     {name}
                   </button>
                 </li>
@@ -201,7 +212,9 @@ export function Wizard() {
           <form noValidate ref={form} onSubmit={submit}>
             <h2>{headings[step]}</h2>
             <p className="lv-notice" role="status">
-              Local development · Use sample data only. Files and submissions are saved on this computer.
+              {edit
+                ? 'Rates and charges are locked. Your corrections will be reviewed before publication.'
+                : 'Local development · Use sample data only. Files and submissions are saved on this computer.'}
             </p>
             {step !== 4 && <p className="lv-muted">* Required fields</p>}
             {cityError && (step === 0 || step === 3) && (
@@ -261,7 +274,9 @@ export function Wizard() {
                 {busy
                   ? 'Submitting…'
                   : step === 5
-                    ? 'Submit Vehicle for Verification'
+                    ? edit
+                      ? 'Resubmit for review'
+                      : 'Submit Vehicle for Verification'
                     : editing
                       ? 'Return to review'
                       : step === 4
@@ -271,9 +286,11 @@ export function Wizard() {
               </button>
             </div>
             <p className="lv-muted">
-              {saved
-                ? 'Answers saved in this browser only. Files and consents are not saved.'
-                : 'Browser storage unavailable. Refreshing may lose your answers.'}
+              {edit
+                ? 'Changes stay private to this tab until you resubmit.'
+                : saved
+                  ? 'Answers saved in this browser only. Files and consents are not saved.'
+                  : 'Browser storage unavailable. Refreshing may lose your answers.'}
             </p>
           </form>
         </>

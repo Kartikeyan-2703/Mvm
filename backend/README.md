@@ -14,7 +14,7 @@ Open [List Your Vehicle](http://127.0.0.1:5174/list-vehicle). Stop with Ctrl+C. 
 
 Use sample data. The browser loads Cloudflare's [public Turnstile test widget](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) for the upload session and again at final submission. Both calls require internet access. Only the challenge response goes to Siteverify with the test credential. No Cloudflare account or environment file is required. Offline verification fails closed. The automated HTTP suite substitutes the verification transport and tests replay separately.
 
-Startup migrates `backend/.pglite` and prints aggregate counts. Files stay in `backend/.storage/private`. The separate `published` folder remains empty until a later phase. Both paths are ignored by Git. Stop and restart to verify persistence. No documents are served by the local API. Local storage relies on the computer's filesystem permissions. Abandoned uploads can remain until Phase 5.
+Startup migrates `backend/.pglite` and prints aggregate counts. Files stay in `backend/.storage/private`. Approved photos are copied to the separate published folder. Both folders are ignored by Git. Private documents require an authenticated admin and a five-minute link.
 
 ### Local API
 
@@ -73,7 +73,7 @@ SELECT * FROM moveon.published_vehicles;
 
 - The [API tests](tests/phase2.test.mjs) show how verified upload IDs extend the validation fixture. The server checks upload metadata against stored files and binds selected files, owner, listing, rates and all four consent records in one transaction.
 - Call moveon.transition(listing_id, target, cognito_sub, reason) only from a trusted service. Owner resubmission uses a null admin ID after token validation. The database checks transitions and attribution, not caller identity. Replace the development identity adapter with verified Cognito identities before deployment. Do not expose base tables. Only reviewed public text, approved photo keys and customer prices belong in the public API.
-- Phase 5 must check eligibility and record the admin confirmation before deleting objects. The audit guard alone does not perform deletion. No booking state is inferred.
+- The document deletion API must check eligibility and record the admin confirmation before deleting objects. The audit guard alone does not perform deletion. No booking state is inferred.
 - Production displays empty rental states until a published-only service is connected. Development marketplace examples are separate from private listing submissions.
 
 ## Local listing review
@@ -81,3 +81,13 @@ SELECT * FROM moveon.published_vehicles;
 Run `npm run dev:local` at the repository root. Use http://127.0.0.1:5174/list-vehicle to submit test data and /admin to review it. Enter a local name (2–32 letters, digits, underscores or hyphens) and the temporary code printed in the terminal. Keep that code private. Restarting invalidates sessions and links but keeps listings. Use a private window and a different name to test conflicts.
 
 Open a request, start review and select the photos to approve. Inspect each document and check the text and photos for private information. Approve, save pricing and publish. Only photos selected at publication are copied. Check /browse and the vehicle page. Deactivate or archive and refresh the public page. Other dashboard tabs are demos. Use synthetic data only.
+
+## Local corrections and retention
+
+Run `npm run dev:local`. In /admin open a submitted request, start review, enter a reason and choose **Request more information**. Copy the private URL or the complete WhatsApp text while it is visible. The local address works only on this computer. Paste in another browser profile for testing. Nothing is sent automatically. Treat the link like a password.
+
+Use **Create replacement link** to revoke a previous link. The owner reviews prefilled answers, edits details, replaces files as needed and accepts the declarations again. See **Notes & history** for changed fields and **Listing requests** for the new notification. Pricing stays locked. If the owner corrects a shared contact record, review the potential owner match again.
+
+For a rejected or archived request, confirm **No rental deal is open** before deleting documents. This permanently removes current and superseded document files. Metadata and the confirmation stay in the audit trail. Once revoked, documents are inaccessible. A failed storage removal stays queued for retry at local startup.
+
+Stop the local server and any other process using the PGlite directory. From the repository root run `npm --prefix backend run cleanup`. It removes raw and processed files for expired, unattached upload sessions older than 48 hours. Submitted sessions and their files are excluded regardless of status. Run again to confirm zero remaining eligible slots.

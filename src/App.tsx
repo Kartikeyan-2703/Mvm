@@ -1,3 +1,4 @@
+import { CorrectionPage } from './pages/CorrectionPage';
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LocationProvider } from './context/LocationContext';
@@ -61,6 +62,12 @@ export function App() {
           <Route path="/forgot-password" element={<LoginPage defaultMode="forgot" />} />
           <Route path="/browse" element={<BrowseRentalsPage />} />
           <Route path="/vehicles/:id" element={<VehicleDetailsPage />} />
+          <Route
+            path="/list-vehicle/edit/:id"
+            element={import.meta.env.DEV ? <CorrectionPage /> : (
+              <main className="p-6" role="alert">Online listing corrections are unavailable. Please contact Moveon.</main>
+            )}
+          />
           <Route path="/list-vehicle" element={<ListVehiclePage />} />
           <Route path="/events" element={<RentForEventsPage />} />
           <Route path="/about" element={<AboutPage />} />

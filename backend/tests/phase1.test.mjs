@@ -6,10 +6,10 @@ import { connectDatabase, migrate } from '../database.mjs';
 await test('Migrate commits once and skips unchanged SQL on rerun', async () => {
   const db = await connectDatabase();
   try {
-    assert.deepEqual(await migrate(db), ['001_listings.sql','002_workflow.sql','003_uploads.sql','004_admin.sql']);
+    assert.deepEqual(await migrate(db), ['001_listings.sql','002_workflow.sql','003_uploads.sql','004_admin.sql','005_corrections.sql']);
     const ledger = async () => (await db.query('SELECT * FROM public.moveon_migrations ORDER BY filename')).rows;
     const rows = await ledger();
-    assert.equal(rows.length,4);
+    assert.equal(rows.length,5);
     assert.deepEqual(await migrate(db), []);
     assert.deepEqual(await ledger(),rows);
   } finally { await db.close(); }

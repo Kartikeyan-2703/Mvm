@@ -104,7 +104,21 @@ export function Uploads({
                     ) : (
                       <progress max="100" value={item.percent} aria-label={'Uploading ' + item.file.name} />
                     )}
-                    {!photos && (
+                    {!photos && item.existing && (
+                      <label className="block text-primary mt-2">
+                        Replace document
+                        <input
+                          className="block max-w-full text-sm"
+                          type="file"
+                          accept={limit.types.join(',')}
+                          onChange={(e) => {
+                            const replacement = e.target.files?.[0];
+                            if (replacement) files.add(kind, [replacement], item);
+                          }}
+                        />
+                      </label>
+                    )}
+                    {!photos && !item.existing && (
                       <>
                         <label>
                           Document type

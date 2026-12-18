@@ -99,7 +99,7 @@ async function insert(tx, table, columns, values) {
   ).rows[0];
 }
 
-async function attach(tx, sessionId, data) {
+async function attach(tx, sessionId, data, retained = new Set()) {
   const seen = new Set();
   for (const kind of ['photos', 'documents']) {
     const photo = kind === 'photos';
@@ -107,6 +107,7 @@ async function attach(tx, sessionId, data) {
       ensure(isUuid(file.uploadId) && !seen.has(file.uploadId), 422, 'Select distinct verified files.');
       seen.add(file.uploadId);
       ensure(photo ? typeof file.cover === 'boolean' : !file.cover, 422);
+      if (retained.has(file.uploadId)) continue;
       const result = await tx.query(
         `INSERT INTO moveon.files
         (id,session_id,private_key,display_name,kind,content_type,byte_count,verified_at,processed_key,
@@ -145,13 +146,17 @@ function fingerprint(data) {
   );
 }
 
-export async function createSubmit(db, challenge) {
+export async function cityDirectory() {
   const directory = await getCitiesOfState('IN', 'TN');
   const cities = new Set(
     [...directory, ...POPULAR_CITIES.filter((c) => c.state === 'Tamil Nadu')]
       .map((c) => c.name.toLowerCase())
       .concat(['trichy', 'tiruchirappalli']),
   );
+  return cities;
+}
+export async function createSubmit(db, challenge, cities = undefined) {
+  cities ??= await cityDirectory();
   return async function submit(token, key, { data, turnstile }) {
     ensure(isUuid(key), 400, 'A valid idempotency key is required.');
     await session(db, token, true);
@@ -203,3 +208,5 @@ export async function createSubmit(db, challenge) {
     });
   };
 }
+
+export {only, validate, insert, attach, vehicleColumns, ownerColumns};

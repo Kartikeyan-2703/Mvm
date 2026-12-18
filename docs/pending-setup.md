@@ -19,4 +19,10 @@ Everything below is pending. Continue local work without accounts or keys. Produ
 
 - [ ] Replace the local admin identity adapter. Verify Cognito MFA, disabled registration, server authorization on every admin operation and Cognito subject IDs in history. Check invalid tokens and notification read tracking. Verify session expiry, five-minute document links and the audit log with real identities.
 - [ ] Verify approval and pricing gates, published-only catalogue responses and CloudFront delivery from the separate published bucket. Only reviewed, processed photos should be copied. Test immediate withdrawal, cache invalidation, orphan cleanup and concurrent updates on Neon. Review free text and photos for personal information before publication.
-- [ ] Phase 5 covers single-listing edit links, expiry and revocation, abandoned upload cleanup after 48 hours and audited document deletion after confirmation of no open rental deal. Test retention and recovery.
+
+## Phase 5 real-service verification
+
+- [ ] Test single-listing links on HTTPS, including WhatsApp fragment preservation, redacted logging, expiry, renewal races, resubmission and notifications on Neon.
+- [ ] Verify Cognito attribution and S3 removal of replaced documents, object versions and retries. Confirm retention rules and policy text before live use.
+- [ ] Verify the 48-hour job on staging storage, including incomplete uploads and exclusion of submitted listings. No scheduler was deployed.
+- [ ] Confirm contact destinations before launch. Enquiry and booking services are unavailable.

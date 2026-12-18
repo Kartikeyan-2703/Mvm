@@ -1,3 +1,5 @@
+import { issueLink } from './corrections.mjs';
+import { revokeDocuments, finishRemovals } from './retention.mjs';
 import { randomUUID } from 'node:crypto';
 import { ensure } from './errors.mjs';
 import { isUuid } from './uploads.mjs';
@@ -7,7 +9,7 @@ const query =
   async (sql, ...args) =>
     (await db.query(sql, args)).rows;
 const files =
-  ' FROM moveon.files f JOIN moveon.upload_sessions s ON s.id=f.session_id WHERE listing_id IS NOT NULL AND f.deleted_at IS NULL AND verified_at IS NOT NULL';
+  ' FROM moveon.files f JOIN moveon.upload_sessions s ON s.id=f.session_id WHERE listing_id IS NOT NULL AND f.superseded_at IS NULL AND f.deleted_at IS NULL AND verified_at IS NOT NULL';
 async function detail(q, id) {
   const [listing] = await q(
     'SELECT *,to_json(preferred_periods) AS preferred_periods_json FROM moveon.listings WHERE id=$1',
@@ -20,6 +22,13 @@ async function detail(q, id) {
   return {
     listing,
     owner,
+    hasDocuments:
+      (
+        await q(
+          "SELECT 1 FROM moveon.files f JOIN moveon.upload_sessions s ON f.session_id=s.id WHERE s.listing_id=$1 AND f.kind='document' AND f.deleted_at IS NULL LIMIT 1",
+          id,
+        )
+      ).length > 0,
     matches: await q(
       'SELECT id,full_name,mobile,email FROM moveon.owners WHERE id<>$1 AND (mobile=$2 OR lower(email)=lower($3)) AND id IN (SELECT owner_id FROM moveon.listings)',
       owner.id,
@@ -117,7 +126,14 @@ async function change(db, storage, id, admin, body) {
           event,
           JSON.stringify(data),
         );
-      if (action === 'note') {
+      let editToken;
+      if (action === 'delete_documents') {
+        await revokeDocuments(q, current, admin, body.confirmed);
+      } else if (action === 'renew_link') {
+        ensure(current.status === 'more_info_required', 422, 'Request more information first.');
+        editToken = await issueLink(q, id, admin);
+        await audit('Replaced private link', 'Previous link cancelled');
+      } else if (action === 'note') {
         ensure(typeof body.note === 'string' && body.note.trim(), 422, 'Enter a note.');
         await q(
           'INSERT INTO moveon.admin_notes(listing_id,admin_id,note) VALUES($1,$2,$3)',
@@ -131,7 +147,11 @@ async function change(db, storage, id, admin, body) {
           d.matches.some((o) => o.id === body.owner),
           422,
         );
-        await q('UPDATE moveon.listings SET owner_id=$2 WHERE id=$1', id, body.owner);
+        await q(
+          'UPDATE moveon.listings SET respondent_id=coalesce(respondent_id,owner_id),owner_id=$2 WHERE id=$1',
+          id,
+          body.owner,
+        );
         await audit('Linked owner', { from: current.owner_id, to: body.owner });
       } else if (action === 'edit') {
         const { title, summary, description } = body;
@@ -207,14 +227,16 @@ async function change(db, storage, id, admin, body) {
           );
         }
         await q('SELECT moveon.transition($1,$2,$3,$4)', id, action, admin, reason || null);
+        if (action === 'more_info_required') editToken = await issueLink(q, id, admin);
       }
       await q('UPDATE moveon.listings SET revision=revision+1 WHERE id=$1', id);
-      return detail(q, id);
+      return { ...(await detail(q, id)), editToken };
     });
   } catch (e) {
     await Promise.all(created.map(storage.withdraw));
     throw e;
   }
+  if (action === 'delete_documents') await finishRemovals(db, storage);
   await Promise.all(remove.map(storage.withdraw));
   return result;
 }
@@ -247,7 +269,7 @@ export function marketplace({ db, storage, auth, json }) {
     if (method === 'POST' && path === 'logout') return auth.logout(req, res);
     if (get && path === 'requests')
       return q(`SELECT l.id,l.title,l.category,l.status,l.city,l.reference,l.submitted_at,o.full_name,
- (SELECT f.id FROM moveon.files f JOIN moveon.upload_sessions s ON s.id=f.session_id WHERE s.listing_id=l.id AND f.cover LIMIT 1) AS photo
+ (SELECT f.id FROM moveon.files f JOIN moveon.upload_sessions s ON s.id=f.session_id WHERE s.listing_id=l.id AND f.superseded_at IS NULL AND f.cover LIMIT 1) AS photo
  FROM moveon.listings l JOIN moveon.owners o ON o.id=l.owner_id ORDER BY submitted_at DESC,l.id`);
     if (get && path === 'notifications')
       return q(

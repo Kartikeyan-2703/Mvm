@@ -1,7 +1,8 @@
+import { ownerCorrections } from './corrections.mjs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { ensure, RequestError } from './errors.mjs';
-import { createSubmit } from './submissions.mjs';
+import { createSubmit, cityDirectory } from './submissions.mjs';
 import { createUploads } from './uploads.mjs';
 import { marketplace } from './marketplace.mjs';
 
@@ -42,7 +43,9 @@ function limiter() {
 
 export async function listen({ db, storage, challenge, auth }) {
   const uploads = createUploads(db, storage, challenge);
-  const submit = await createSubmit(db, challenge);
+  const cities = await cityDirectory();
+  const correct = ownerCorrections({ db, storage, challenge, cities });
+  const submit = await createSubmit(db, challenge, cities);
   const limit = limiter();
   const routes = new Map([
     ['/api/upload-sessions', [10, (_, body) => uploads.begin(body.turnstile)]],
@@ -61,6 +64,17 @@ export async function listen({ db, storage, challenge, auth }) {
       return auth.login(await json(req), res);
     }
     if (url.startsWith('/api/admin/') || url.startsWith('/api/vehicles')) return market(req, res);
+    const correction = /^\/api\/corrections\/([^/]+)\/(open|photo|submit)$/.exec(url);
+    if (correction && method === 'POST') {
+      limit(ip, 'correction-' + correction[2], correction[2] === 'photo' ? 120 : 24);
+      return correct(
+        correction[1],
+        correction[2],
+        await json(req),
+        /^Bearer ([0-9a-f]{64})$/.exec(headers.authorization ?? '')?.[1],
+        res,
+      );
+    }
     const put = /^\/local-uploads\/([a-f0-9]{64})$/.exec(url);
     if (put && method === 'PUT') {
       limit(ip, 'put', 60);

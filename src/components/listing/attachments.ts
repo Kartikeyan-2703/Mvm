@@ -5,7 +5,8 @@ import { validateFile } from '../../../shared/listingValidation';
 export type Kind = 'photos' | 'documents';
 export interface Attachment {
   id: string;
-  file: File;
+  file: Pick<File, 'name' | 'type' | 'size'>;
+  existing?: boolean;
   kind: Kind;
   url: string;
   cover: boolean;
@@ -28,9 +29,9 @@ export function metadata(item: Attachment) {
   };
 }
 
-export function useAttachments() {
+export function useAttachments(initial: Attachment[] = []) {
   const [session] = useState(uploadService.createSession);
-  const [items, setItems] = useState<Attachment[]>([]);
+  const [items, setItems] = useState<Attachment[]>(initial);
   const resources = useRef(new Map<string, { controller: AbortController; url: string }>());
   function dispose(id: string) {
     const entry = resources.current.get(id);
@@ -53,6 +54,7 @@ export function useAttachments() {
   }
   async function start(item: Attachment) {
     const { id, file, url } = item;
+    if (!(file instanceof File)) return;
     const controller = new AbortController();
     resources.current.set(id, { controller, url });
     patch(id, { error: undefined, percent: 0 });
@@ -70,7 +72,7 @@ export function useAttachments() {
         patch(id, { error: error instanceof Error ? error.message : 'Upload failed' });
     }
   }
-  function add(kind: Kind, files: File[]) {
+  function add(kind: Kind, files: File[], replacing?: Attachment) {
     const hasCover = items.some((i) => i.cover);
     const added = files.map((file, index): Attachment => ({
       file,
@@ -79,10 +81,12 @@ export function useAttachments() {
       url: URL.createObjectURL(file),
       percent: 0,
       cover: kind === 'photos' && !hasCover && index === 0,
-      document_type: '',
+      document_type: replacing?.document_type ?? '',
       expiry: '',
     }));
-    setItems((list) => [...list, ...added]);
+    setItems((list) =>
+      replacing ? list.map((item) => (item === replacing ? added[0] : item)) : [...list, ...added],
+    );
     added.forEach((item) => {
       const valid = validateFile(kind, metadata(item));
       if (!valid.type || !valid.size) {

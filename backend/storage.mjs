@@ -24,6 +24,10 @@ export async function localStorageAdapter(root) {
     uploadUrl: (ticket) => '/local-uploads/' + ticket,
     read: (key) => readFile(path(key)),
     create: (key, data) => writeFile(path(key), data, { flag: 'wx', mode: 0o600 }),
+    removePrivate: (key) =>
+      unlink(path(key)).catch((e) => {
+        if (e.code !== 'ENOENT') throw e;
+      }),
     discardTemporary: (key) => unlink(path(key)),
   };
 }

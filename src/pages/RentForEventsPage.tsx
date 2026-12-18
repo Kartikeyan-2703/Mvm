@@ -224,18 +224,7 @@ export function RentForEventsPage() {
               </div>
             </form>
 
-            {submitted && (import.meta.env.PROD ? (
-              <p role="alert">Online event enquiries are unavailable. <Link to="/contact">Contact Moveon</Link></p>
-            ) : (
-              <div id="event-success" className="mt-4 p-4 rounded-xl bg-success-container text-on-success-container flex items-center gap-3">
-                <span className="material-symbols-outlined shrink-0" aria-hidden="true">
-                  check_circle
-                </span>
-                <span className="text-body-md" data-design-text-token="body-md">
-                  Event enquiry received! Our Chennai events coordinator will send vehicle options within 4 hours.
-                </span>
-              </div>
-            ))}
+            {submitted && <p role="alert">Online event enquiries are unavailable. Nothing was sent. <Link to="/contact">Contact Moveon</Link></p>}
           </div>
         </section>
       </main>

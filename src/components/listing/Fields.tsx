@@ -1,6 +1,8 @@
+import { lockedField } from '../../../shared/corrections';
 import { caption, type Answers, type Field, type Section } from './model';
 
 export interface FieldProps {
+  correcting?: boolean;
   answers: Answers;
   set: (key: string, value: string | string[]) => void;
   errors: Record<string, string>;
@@ -11,7 +13,7 @@ const groups: Record<string, string> = {
   prep_counter: 'Preparation & serving',
   sink: 'Cleaning & safety',
 };
-function Control({ field, answers, set, errors }: FieldProps & { field: Field }) {
+function Control({ field, answers, set, errors, correcting }: FieldProps & { field: Field }) {
   const { path, label, type, options = [], optional, hint } = field;
   const value = answers[path] ?? '';
   const error = errors[path];
@@ -20,7 +22,7 @@ function Control({ field, answers, set, errors }: FieldProps & { field: Field })
   const attr = {
     id: path,
     name: path,
-    disabled,
+    disabled: disabled || (correcting && lockedField(path)),
     'aria-invalid': !!error,
     'aria-describedby': error ? path + '-error' : undefined,
     value: disabled && check === 'quote' ? '' : value,
@@ -44,7 +46,7 @@ function Control({ field, answers, set, errors }: FieldProps & { field: Field })
   return (
     <div className={'lv-field ' + (multi || type === 'area' ? 'lv-wide' : '')} data-path={path}>
       {choice ? (
-        <fieldset aria-describedby={attr['aria-describedby']}>
+        <fieldset disabled={attr.disabled} aria-describedby={attr['aria-describedby']}>
           <legend>{title}</legend>
           <div className={multi ? 'lv-multi' : 'lv-toggle'}>
             {options.map((key) => {
@@ -117,6 +119,7 @@ function Control({ field, answers, set, errors }: FieldProps & { field: Field })
           <input
             type="checkbox"
             checked={disabled}
+            disabled={correcting && lockedField(path)}
             onChange={(e) => set(check, e.target.checked ? 'yes' : 'no')}
           />
           {check === 'same' ? 'Same as mobile' : 'Quote required'}

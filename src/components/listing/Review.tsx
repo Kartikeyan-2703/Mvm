@@ -75,14 +75,18 @@ export function Review({
           .filter((i) => i.kind === 'documents')
           .map((i) => (
             <p key={i.id}>
-              {caption(i.document_type)} · {i.file.name} {i.expiry}
+              {i.existing ? i.file.name : caption(i.document_type) + ' ' + i.file.name + ' ' + i.expiry}
             </p>
           ))}
       </section>
       <section className="lv-section">
         <h3>Declarations</h3>
         <p>
-          Read the <a href="#listing-policies">Terms & Conditions and Privacy Policy</a> before submitting.
+          Read the{' '}
+          <a href="/list-vehicle#listing-policies" target="_blank" rel="noreferrer">
+            Terms & Conditions and Privacy Policy
+          </a>{' '}
+          before submitting.
         </p>
         {consentKeys.map((key) => {
           const path = 'consents.' + key;

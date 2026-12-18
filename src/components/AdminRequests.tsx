@@ -1,3 +1,4 @@
+import {RequestAccess} from './RequestAccess';
 import { useState, useEffect, type ReactNode } from 'react';
 import { admin, human, money, type Detail, type Row } from '../services/admin';
 import { calculatePrice } from '../../shared/pricing';
@@ -183,6 +184,7 @@ function Facts({ data }: { data: object }) {
             ![
               'id',
               'owner_id',
+              'respondent_id',
               'idempotency_key',
               'revision',
               'reference',
@@ -229,6 +231,7 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
   }
   return (
     <>
+      <RequestAccess key={l.revision} detail={d} save={save}/>
       <div className="flex flex-wrap gap-2 my-4">
         {['Details', 'Pricing', 'Notes & history', 'Edit details'].map((v) => (
           <button key={v} className={tab === v ? 'solid' : ''} onClick={() => setTab(v)}>
@@ -412,6 +415,7 @@ export function AdminRequests() {
       setDetail(result);
       setRows(await admin<Row[]>('requests'));
       setMessages(await admin<typeof messages>('notifications'));
+      if (body && result?.editToken) window.scrollTo(0,0);
       if (body) setNotice('Saved');
     } catch (e) {
       setError((e as Error).message);
