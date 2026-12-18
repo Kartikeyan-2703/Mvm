@@ -1,0 +1,630 @@
+.lv {
+  --forest: #174c3c;
+  --line: #dfe4df;
+  --mint: #edf6ef;
+  --lime: #b8f58a;
+  --pad: clamp(18px, 3vw, 36px);
+  color: #202522;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.lv-wrap {
+  max-width: 1160px;
+  padding: 32px 24px 56px;
+  margin: auto;
+}
+.lv :is(h1, h2, h3, h4) {
+  font-family: Sora, sans-serif;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+}
+.lv h2 {
+  font-size: clamp(23px, 2.3vw, 30px);
+}
+.lv h3 {
+  font-size: 19px;
+}
+.lv p {
+  color: #434844;
+  margin-top: 8px;
+}
+.lv a,
+.lv button {
+  color: var(--forest);
+  font-weight: 700;
+}
+.lv a:not(.lv-primary):hover,
+.lv button:not(:disabled, .lv-primary):hover {
+  text-decoration: underline;
+}
+.lv button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lv :focus-visible,
+.lv-drop:focus-within {
+  outline: 3px solid #f28c45;
+  outline-offset: 3px;
+}
+.lv .lv-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 23px;
+  min-height: 48px;
+  background: var(--forest);
+  color: white;
+  border-radius: 50px;
+}
+.lv .lv-primary:hover {
+  background: #103a2d;
+}
+.lv-primary span {
+  font-size: 21px;
+  line-height: 1;
+}
+.lv-hero {
+  display: grid;
+  grid-template-columns: 1.24fr 1fr;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--forest);
+  color: white;
+}
+.lv-hero > div {
+  padding: clamp(26px, 4vw, 50px);
+}
+.lv-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lv-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--forest);
+}
+.lv-kicker::before {
+  content: '';
+  background: currentColor;
+  width: 24px;
+  height: 2px;
+}
+.lv h1 {
+  font-size: clamp(32px, 4vw, 49px);
+  line-height: 1.13;
+  margin: 14px 0;
+}
+.lv h1 span,
+.lv-hero .lv-kicker {
+  color: var(--lime);
+  display: flex;
+}
+.lv-hero p {
+  color: #f4faf5;
+  font-size: 16px;
+}
+.lv-hero .lv-primary {
+  background: var(--lime);
+  color: #102c23;
+  margin-top: 22px;
+}
+.lv-hero .lv-primary:hover {
+  background: #ceffaa;
+}
+.lv-hero small {
+  display: block;
+  margin-top: 18px;
+  color: #dfede4;
+}
+.lv-benefits {
+  display: flex;
+  gap: 4%;
+  padding: 32px 0;
+}
+.lv-benefits li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.lv-benefits li::before,
+.lv-guide li::before,
+.lv-tick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #e1efe4;
+  color: var(--forest);
+  font-weight: 800;
+}
+.lv-benefits li::before {
+  content: '✓';
+}
+.lv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr);
+  align-items: start;
+  gap: 40px;
+}
+.lv-guide {
+  padding-top: 28px;
+  position: sticky;
+  top: 0;
+}
+.lv-guide h2 {
+  margin: 10px 0 23px;
+  font-size: 24px;
+}
+.lv-guide li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 22px;
+  color: #434844;
+  counter-increment: stage;
+}
+.lv-guide li::before {
+  content: counter(stage, decimal-leading-zero);
+  font-size: 13px;
+}
+.lv-guide a {
+  display: block;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.lv #listing {
+  border-radius: 22px;
+  background: white;
+  border: 1px solid var(--line);
+  outline: none;
+  min-width: 0;
+}
+.lv-progress {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  padding: 20px var(--pad) 16px;
+  background: var(--forest);
+  color: white;
+  border-radius: 21px 21px 0 0;
+}
+.lv-progress div,
+.lv-buttons,
+.lv-review h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lv-progress div {
+  font-family: Sora, sans-serif;
+  font-weight: 600;
+}
+.lv-progress div span + span {
+  color: var(--lime);
+}
+.lv-progress ol {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin-top: 14px;
+}
+.lv-progress button {
+  display: block;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: white;
+}
+.lv-progress button::before {
+  content: '';
+  display: block;
+  margin-bottom: 9px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--lime);
+}
+.lv-progress li[aria-current] button {
+  opacity: 1;
+  color: var(--lime);
+}
+.lv-progress li[aria-current] ~ li button::before {
+  background: white;
+}
+.lv-progress li[aria-current] ~ li button {
+  opacity: 0.75;
+}
+.lv-progress li[aria-current] ~ li button::before {
+  opacity: 0.36;
+}
+.lv form,
+.lv-success {
+  padding: var(--pad);
+}
+.lv .lv-notice {
+  margin: 15px 0;
+  padding: 10px 14px;
+  color: var(--forest);
+  background: var(--mint);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .lv-muted,
+.lv small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.lv-section,
+.lv-buttons {
+  padding-top: 24px;
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.lv-section p,
+.lv-review p {
+  font-size: 14px;
+}
+.lv-section h3 small {
+  float: right;
+  color: var(--forest);
+}
+.lv-grid,
+.lv-multi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 18px 0 12px;
+}
+.lv-wide {
+  grid-column: 1 / -1;
+}
+.lv [data-path] {
+  scroll-margin-top: 150px;
+}
+.lv fieldset,
+.lv-field {
+  min-width: 0;
+}
+.lv label,
+.lv legend {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+}
+.lv label span,
+.lv legend span {
+  color: var(--forest);
+}
+.lv :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px;
+  color: #14271f;
+  background-color: #fdfdfb;
+  border: 1px solid #bdc9c3;
+  border-radius: 10px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  min-height: 46px;
+}
+.lv select {
+  padding-right: 32px;
+  text-overflow: ellipsis;
+}
+.lv :is(input, textarea, select):focus {
+  --tw-ring-color: var(--forest);
+  border-color: var(--forest);
+  outline: 2px solid #88b8a6;
+  outline-offset: 1px;
+}
+.lv :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: #b63819;
+}
+.lv input:disabled {
+  opacity: 0.66;
+}
+.lv .lv-error {
+  color: #ac3216;
+  display: block;
+  margin-top: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lv .lv-check,
+.lv-toggle label,
+.lv-multi label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 38px;
+  font-weight: 500;
+}
+.lv .lv-check {
+  margin: 6px 0;
+}
+.lv input:is([type='checkbox'], [type='radio']) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--forest);
+}
+.lv input[type='checkbox'] {
+  border-radius: 5px;
+}
+.lv-toggle {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.lv-toggle label {
+  justify-content: center;
+  flex: 1;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  min-height: 46px;
+}
+.lv-toggle label:has(:checked) {
+  color: var(--forest);
+  background: var(--mint);
+  border-color: var(--forest);
+  font-weight: 700;
+}
+.lv-multi {
+  margin: 6px 0 0;
+  gap: 3px 15px;
+}
+.lv-multi strong {
+  margin-top: 10px;
+  color: var(--forest);
+}
+.lv-money {
+  position: relative;
+}
+.lv-money span {
+  position: absolute;
+  left: 14px;
+  top: 11px;
+  color: var(--forest);
+}
+.lv .lv-money input {
+  padding-left: 34px;
+}
+.lv-buttons {
+  margin-bottom: 16px;
+}
+.lv-buttons .lv-primary {
+  margin-left: auto;
+}
+
+.lv .lv-drop {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 22px 12px;
+  margin: 18px 0 10px;
+  border-radius: 14px;
+  text-align: center;
+  background: var(--mint);
+  color: var(--forest);
+  border: 1px dashed #659782;
+  cursor: pointer;
+}
+.lv-drop span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.lv-drop:has(:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.lv-file {
+  display: flex;
+  gap: 15px;
+  margin-top: 16px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.lv-file img {
+  width: 88px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.lv-file button {
+  min-height: 42px;
+  min-width: 32px;
+  font-size: 14px;
+}
+.lv-file label {
+  margin: 12px 0;
+}
+.lv progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--forest);
+}
+.lv-review {
+  margin: 18px 0 24px;
+  overflow-wrap: anywhere;
+}
+.lv-review h4 {
+  font-size: 16px;
+  border-radius: 9px;
+  background: var(--mint);
+  padding: 6px 12px;
+  margin-bottom: 12px;
+}
+.lv-review h4 button {
+  font-size: 14px;
+  min-height: 34px;
+  text-decoration: underline;
+}
+.lv-review dl div {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 14px;
+  padding: 7px 0;
+  font-size: 14px;
+}
+.lv-review dt {
+  color: #53645c;
+}
+.lv-review dd {
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+.lv-success {
+  text-align: center;
+  padding-block: 64px;
+}
+.lv-tick {
+  margin: 0 auto 20px;
+  width: 64px;
+  height: 64px;
+  font-size: 28px;
+}
+.lv-success h2,
+.lv-success strong {
+  display: block;
+  margin: 14px 0;
+}
+.lv-success strong {
+  color: var(--forest);
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+.lv-success a {
+  margin-top: 24px;
+}
+.lv-faq {
+  max-width: 770px;
+  margin: 56px auto 0;
+}
+.lv-faq :is(h2, h3) {
+  margin: 30px 0 14px;
+}
+.lv-faq details {
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+}
+.lv-faq summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.lv #listing-policies {
+  font-size: 13px;
+}
+
+@media (max-width: 960px) {
+  .lv-wrap {
+    max-width: 800px;
+    padding: 20px 16px 40px;
+  }
+  .lv-layout {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 30px;
+    align-items: stretch;
+  }
+  .lv-guide {
+    position: static;
+    padding-top: 0;
+  }
+  .lv-faq {
+    margin-top: 10px;
+  }
+  .lv-benefits {
+    font-size: 14px;
+  }
+}
+@media (max-width: 680px) {
+  .lv-wrap {
+    padding: 14px 12px 34px;
+  }
+  .lv-hero,
+  .lv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv-hero img {
+    height: 175px;
+    object-position: center 35%;
+  }
+  .lv-hero > div {
+    padding: 24px 20px;
+  }
+  .lv-hero p {
+    font-size: 15px;
+  }
+  .lv-benefits {
+    flex-direction: column;
+    gap: 10px;
+    padding: 22px 6px;
+  }
+  .lv-benefits li::before {
+    width: 25px;
+    height: 25px;
+  }
+  .lv-progress {
+    font-size: 14px;
+    padding-block: 16px 5px;
+  }
+  .lv-progress ol {
+    margin-top: 0;
+  }
+  .lv-progress button {
+    font-size: 0;
+    height: 30px;
+  }
+  .lv-progress button::before {
+    margin: 0;
+  }
+  .lv [data-path] {
+    scroll-margin-top: 90px;
+  }
+  .lv-buttons .lv-primary {
+    font-size: 14px;
+    padding: 10px 15px;
+    gap: 5px;
+  }
+  .lv-buttons .lv-primary span {
+    display: none;
+  }
+  .lv-multi {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lv-guide,
+  .lv-faq {
+    padding-inline: 8px;
+  }
+  .lv-review dl div {
+    gap: 8px;
+  }
+  .lv-file img {
+    width: 68px;
+    height: 62px;
+  }
+  .lv-file {
+    gap: 10px;
+  }
+}

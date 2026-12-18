@@ -8,11 +8,11 @@ export const uploads = {
 const extensions: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf',
 };
-const documentTypes = ['identity','ownership','rc','insurance','business','authorization','permit','other'];
-const periods = ['daily','weekly','monthly','event'];
-const conditions = ['excellent','good','fair','needs_repair'];
-const units = ['days','weeks','months'];
-const equipment = ['burner','range','fryer','griddle','grill','oven','microwave','other_cooking',
+export const documentTypes = ['identity','ownership','rc','insurance','business','authorization','permit','other'];
+export const periods = ['daily','weekly','monthly','event'];
+export const conditions = ['excellent','good','fair','needs_repair'];
+export const units = ['days','weeks','months'];
+export const equipment = ['burner','range','fryer','griddle','grill','oven','microwave','other_cooking',
   'refrigerator','freezer','chiller','cabinets','other_storage','prep_counter','worktable',
   'serving_counter','serving_window','display_cabinet','exhaust','other_serving','sink',
   'handwashing','extinguisher','first_aid','waste_bin','other_safety'];
@@ -44,6 +44,17 @@ export interface ListingRules {
   earliestAvailability?: string;
 }
 
+export const allowed = {
+    category: ['truck','cart','trailer'], condition: conditions, dimension_unit: ['ft','m'],
+    ownership: ['self','company','leased_authorized'], min_unit: units,
+    taxes: ['included','excluded','unconfirmed'], delivery_charge: ['fixed','negotiable','unavailable'],
+    availability: ['now','from_date','seasonal','contact'],
+  };
+export const ownerTypes = ['individual','business'];
+export const preferences = ['phone','whatsapp','email'];
+export const sources = ['external','generator','battery','inverter'];
+export const consentKeys = ['terms','privacy','accuracy_authority','contact'];
+
 export function validateSubmission(input: unknown, rules: ListingRules) {
   const data = record(input);
   const owner = record(data.owner);
@@ -58,14 +69,14 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   required(owner, 'owner.', ['full_name','address','city','state']);
   check(typeof owner.full_name === 'string' && owner.full_name.trim().length >= 1 &&
     owner.full_name.length <= 200, 'owner.full_name');
-  check(oneOf(owner.owner_type,['business','individual']), 'owner.owner_type');
+  check(oneOf(owner.owner_type,ownerTypes), 'owner.owner_type');
   if (owner.owner_type === 'business') required(owner, 'owner.', ['business_name','business_contact']);
   for (const key of ['mobile','whatsapp']) {
     const number = owner[key];
     check(typeof number === 'string' && /^\+[1-9]\d{7,14}$/.test(number), 'owner.' + key, 'Include country code');
   }
   check(typeof owner.email === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(owner.email),'owner.email');
-  check(oneOf(owner.contact_preference,['phone','whatsapp','email']),'owner.contact_preference');
+  check(oneOf(owner.contact_preference,preferences),'owner.contact_preference');
   check(typeof owner.city === 'string' && typeof owner.state === 'string' &&
     rules.supportedLocation(owner.city, owner.state),'owner.city');
   check(typeof v.city === 'string' && rules.supportedLocation(v.city),'vehicle.city');
@@ -75,12 +86,6 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   }
 
   required(v,'vehicle.', ['title','summary','description','pickup_address','defects']);
-  const allowed = {
-    category: ['truck','cart','trailer'], condition: conditions, dimension_unit: ['ft','m'],
-    ownership: ['self','company','leased_authorized'], min_unit: units,
-    taxes: ['included','excluded','unconfirmed'], delivery_charge: ['fixed','negotiable','unavailable'],
-    availability: ['now','from_date','seasonal','contact'],
-  };
   for (const [key, values] of Object.entries(allowed)) check(oneOf(v[key],values),'vehicle.' + key);
   for (const key of ['registration_applicable','operational','electrical','fresh_tank','waste_tank',
     'external_water','exclusions','negotiable','event_use','business_use','delivery','pickup','inspection']) {
@@ -99,7 +104,7 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   if (v.outlets != null) check(money(v.outlets),'vehicle.outlets');
   if (v.equipment_condition != null) check(oneOf(v.equipment_condition,conditions),'vehicle.equipment_condition');
   check(choices(v.equipment,equipment),'vehicle.equipment');
-  check(choices(v.power_sources,['external','generator','battery','inverter']) &&
+  check(choices(v.power_sources,sources) &&
     Array.isArray(v.power_sources) && (v.power_sources.length > 0) === v.electrical,'vehicle.power_sources');
   const conditional = {
     serving_windows: Array.isArray(v.equipment) && v.equipment.includes('serving_window'),
@@ -130,7 +135,7 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   for (const [key, amount] of Object.entries(rates)) {
     check(periods.includes(key) && (money(amount) || (key === 'event' && amount === 'quote')),'rates.' + key);
   }
-  for (const kind of ['terms','privacy','accuracy_authority','contact']) {
+  for (const kind of consentKeys) {
     check(record(data.consents)[kind] === true,'consents.' + kind,'Explicit agreement required');
   }
   for (const kind of ['photos','documents'] as const) {

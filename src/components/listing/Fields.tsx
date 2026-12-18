@@ -1,0 +1,156 @@
+import { caption, type Answers, type Field, type Section } from './model';
+
+export interface FieldProps {
+  answers: Answers;
+  set: (key: string, value: string | string[]) => void;
+  errors: Record<string, string>;
+}
+const groups: Record<string, string> = {
+  burner: 'Cooking',
+  refrigerator: 'Storage & refrigeration',
+  prep_counter: 'Preparation & serving',
+  sink: 'Cleaning & safety',
+};
+function Control({ field, answers, set, errors }: FieldProps & { field: Field }) {
+  const { path, label, type, options = [], optional, hint } = field;
+  const value = answers[path] ?? '';
+  const error = errors[path];
+  const check = path === 'owner.whatsapp' ? 'same' : path === 'rates.event' ? 'quote' : null;
+  const disabled = !!check && answers[check] === 'yes';
+  const attr = {
+    id: path,
+    name: path,
+    disabled,
+    'aria-invalid': !!error,
+    'aria-describedby': error ? path + '-error' : undefined,
+    value: disabled && check === 'quote' ? '' : value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      set(path, e.target.value),
+  };
+  const multi = type === 'multi';
+  const choice = multi || type === 'yesno';
+  const title = (
+    <>
+      {label}
+      {!optional && (
+        <span aria-hidden="true" className="text-emerald">
+          {' '}
+          *
+        </span>
+      )}
+    </>
+  );
+  const selected = Array.isArray(value) ? value : [];
+  return (
+    <div className={'lv-field ' + (multi || type === 'area' ? 'lv-wide' : '')} data-path={path}>
+      {choice ? (
+        <fieldset aria-describedby={attr['aria-describedby']}>
+          <legend>{title}</legend>
+          <div className={multi ? 'lv-multi' : 'lv-toggle'}>
+            {options.map((key) => {
+              const checked = multi ? selected.includes(key) : value === key;
+              const group = path === 'vehicle.equipment' ? groups[key] : undefined;
+              return (
+                <div key={key} className="contents">
+                  {group && <strong className="lv-wide">{group}</strong>}
+                  <label>
+                    <input
+                      type={multi ? 'checkbox' : 'radio'}
+                      name={path}
+                      value={key}
+                      checked={checked}
+                      onChange={() =>
+                        set(
+                          path,
+                          multi ? (checked ? selected.filter((k) => k !== key) : [...selected, key]) : key,
+                        )
+                      }
+                    />
+                    {caption(key)}
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : (
+        <>
+          <label htmlFor={path}>{title}</label>
+          {type === 'select' ? (
+            <select {...attr}>
+              <option value="">Select</option>
+              {options.map((key) => (
+                <option key={key} value={key}>
+                  {path === 'owner.owner_type' && key === 'business' ? 'Business' : caption(key)}
+                </option>
+              ))}
+            </select>
+          ) : type === 'area' ? (
+            <textarea {...attr} rows={path === 'vehicle.description' ? 4 : 2} placeholder={hint} />
+          ) : (
+            <>
+              <div className={type === 'money' ? 'lv-money' : ''}>
+                {type === 'money' && <span>₹</span>}
+                <input
+                  {...attr}
+                  type={type === 'city' || type === 'money' ? 'text' : type}
+                  step={type === 'number' ? 'any' : undefined}
+                  list={type === 'city' ? 'listing-cities' : undefined}
+                  inputMode={type === 'money' ? 'decimal' : path.endsWith('.pin') ? 'numeric' : undefined}
+                  placeholder={
+                    type === 'tel'
+                      ? '+91 98765 43210'
+                      : type === 'city'
+                        ? 'Search by city'
+                        : type === 'money'
+                          ? '0.00'
+                          : hint
+                  }
+                />
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {check && (
+        <label className="lv-check">
+          <input
+            type="checkbox"
+            checked={disabled}
+            onChange={(e) => set(check, e.target.checked ? 'yes' : 'no')}
+          />
+          {check === 'same' ? 'Same as mobile' : 'Quote required'}
+        </label>
+      )}
+      {error && (
+        <span id={path + '-error'} className="lv-error">
+          {type === 'city' ? 'Choose a supported city from the list.' : error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function Fields({ sections, ...props }: FieldProps & { sections: Section[] }) {
+  return sections.map((section) => (
+    <section key={section.title} className="lv-section">
+      <h3>{section.title}</h3>
+      {section.hint && <p>{section.hint}</p>}
+      <div className="lv-grid">
+        {section.fields.map((field) => (
+          <Control field={field} key={field.path} {...props} />
+        ))}
+      </div>
+      {section.fields[0].path.startsWith('rates.') && (
+        <>
+          <p>This is the rate you want to receive. Moveon sets the final price shown to customers.</p>
+          {props.errors.rates && (
+            <p data-path="rates" className="lv-error">
+              {props.errors.rates}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  ));
+}
