@@ -1,3 +1,4 @@
 .pglite/
+.storage/
 .env
 .env.*

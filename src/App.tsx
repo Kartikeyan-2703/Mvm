@@ -65,7 +65,7 @@ export function App() {
           <Route path="/events" element={<RentForEventsPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
-          <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="/admin" element={import.meta.env.DEV ? <AdminDashboardPage /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </LocationProvider>

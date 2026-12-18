@@ -17,6 +17,10 @@ export function ContactPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (import.meta.env.PROD) {
+      setError('Online enquiries are unavailable. Please use the phone or WhatsApp link.');
+      return;
+    }
     setError(null);
 
     if (!name.trim() || !phone.trim() || !message.trim()) {

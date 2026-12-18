@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { uploadService } from '../../services/uploadService';
-import { validateSubmission, type ListingRules } from '../../../shared/listingValidation';
+import { validateFile } from '../../../shared/listingValidation';
 
 export type Kind = 'photos' | 'documents';
 export interface Attachment {
@@ -28,7 +28,8 @@ export function metadata(item: Attachment) {
   };
 }
 
-export function useAttachments(rules: ListingRules) {
+export function useAttachments() {
+  const [session] = useState(uploadService.createSession);
   const [items, setItems] = useState<Attachment[]>([]);
   const resources = useRef(new Map<string, { controller: AbortController; url: string }>());
   function dispose(id: string) {
@@ -50,17 +51,18 @@ export function useAttachments(rules: ListingRules) {
   function patch(id: string, update: Partial<Attachment>) {
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...update } : item)));
   }
-  async function start(item: Attachment, fail = false) {
+  async function start(item: Attachment) {
     const { id, file, url } = item;
     const controller = new AbortController();
     resources.current.set(id, { controller, url });
     patch(id, { error: undefined, percent: 0 });
     try {
       const result = await uploadService.upload(
+        session,
+        item.kind,
         file,
         (percent) => patch(id, { percent }),
         controller.signal,
-        fail,
       );
       patch(id, { uploadId: result.id });
     } catch (error) {
@@ -68,7 +70,7 @@ export function useAttachments(rules: ListingRules) {
         patch(id, { error: error instanceof Error ? error.message : 'Upload failed' });
     }
   }
-  function add(kind: Kind, files: File[], fail: boolean) {
+  function add(kind: Kind, files: File[]) {
     const hasCover = items.some((i) => i.cover);
     const added = files.map((file, index): Attachment => ({
       file,
@@ -81,13 +83,13 @@ export function useAttachments(rules: ListingRules) {
       expiry: '',
     }));
     setItems((list) => [...list, ...added]);
-    added.forEach((item, index) => {
-      const errors = validateSubmission({ [kind]: [metadata(item)] }, rules);
-      if (errors[kind + '.0.type'] || errors[kind + '.0.size']) {
+    added.forEach((item) => {
+      const valid = validateFile(kind, metadata(item));
+      if (!valid.type || !valid.size) {
         resources.current.set(item.id, { url: item.url, controller: new AbortController() });
         return;
       }
-      void start(item, fail && index === 0);
+      void start(item);
     });
   }
   function remove(item: Attachment) {
@@ -109,5 +111,5 @@ export function useAttachments(rules: ListingRules) {
     items.forEach((i) => dispose(i.id));
     setItems([]);
   }
-  return { items, add, remove, move, cover, patch, start, clear };
+  return { items, add, remove, move, cover, patch, start, clear, session };
 }

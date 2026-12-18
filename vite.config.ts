@@ -5,11 +5,15 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react()],
   server: {
+    fs: {
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/backend/**'],
+    },
     host: true,
     port: 5173,
     strictPort: true,
     watch: {
       usePolling: true,
+      ignored: ['**/backend/.pglite/**', '**/backend/.storage/**'],
     },
   },
 });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { POPULAR_CITIES } from '../../data/citiesData';
-import { listingService, localPreview, unavailable } from '../../services/listingService';
+import { listingService } from '../../services/listingService';
+import { unavailable } from '../../services/listingApi';
 import { validateSubmission } from '../../../shared/listingValidation';
 import { answersWithDefaults, headings, normalize, sections, steps, type Answers } from './model';
 import { Fields } from './Fields';
@@ -49,7 +50,7 @@ export function Wizard() {
       state === 'Tamil Nadu' && cities.some((c) => c.toLowerCase() === city.toLowerCase()),
     currentYear,
   };
-  const files = useAttachments(rules);
+  const files = useAttachments();
   const answers = answersWithDefaults(raw);
   const pages = sections(answers, cities);
   const fields = pages.map((p) => p.flatMap((s) => s.fields));
@@ -138,7 +139,7 @@ export function Wizard() {
     setBusy(true);
     try {
       key.current ||= crypto.randomUUID();
-      const result = await listingService.submit(payload, key.current, rules);
+      const result = await listingService.submit(payload, key.current, await files.session());
       try {
         localStorage.removeItem(storageKey);
         setSaved(true);
@@ -162,9 +163,9 @@ export function Wizard() {
       {reference ? (
         <div className="lv-success">
           <div className="lv-tick">✓</div>
-          <span className="lv-kicker">Local preview only</span>
-          <h2>Submission preview</h2>
-          <p role="status">No listing was sent to Moveon or published. Your simulated reference is</p>
+          <span className="lv-kicker">Local development</span>
+          <h2>Vehicle submitted for review</h2>
+          <p role="status">Your details and files were saved on this computer. Your reference is</p>
           <strong>{reference}</strong>
           {!saved && (
             <p role="alert">
@@ -172,8 +173,7 @@ export function Wizard() {
             </p>
           )}
           <p>
-            After a real submission, Moveon will review your details and may contact you for more information.
-            Publication requires separate approval and pricing.
+            This local request is private. It has not been sent to the live Moveon team or published.
           </p>
           <Link to="/" className="lv-primary">
             Back to home
@@ -201,9 +201,7 @@ export function Wizard() {
           <form noValidate ref={form} onSubmit={submit}>
             <h2>{headings[step]}</h2>
             <p className="lv-notice" role="status">
-              {localPreview
-                ? 'Local preview · Use sample data only. Nothing is uploaded or sent.'
-                : unavailable}
+              Local development · Use sample data only. Files and submissions are saved on this computer.
             </p>
             {step !== 4 && <p className="lv-muted">* Required fields</p>}
             {cityError && (step === 0 || step === 3) && (
@@ -259,7 +257,7 @@ export function Wizard() {
                   Back
                 </button>
               )}
-              <button disabled={busy || (!localPreview && step === 5)} className="lv-primary" type="submit">
+              <button disabled={busy} className="lv-primary" type="submit">
                 {busy
                   ? 'Submitting…'
                   : step === 5

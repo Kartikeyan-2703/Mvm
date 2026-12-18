@@ -17,6 +17,16 @@ These ten decisions override the build brief, which overrides [the specification
 
 Use PGlite as a development dependency for local tests only. Run the real PostgreSQL migrations, without extensions. Keep connection selection in one module. Use NEON_DEV_DATABASE_URL for the direct Neon development connection. Verify migrations on Neon remains pending until that run passes.
 
+## Local work from Phase 2 onward
+
+These rules supersede the earlier setup and sequencing instructions.
+
+- Build and run locally. Do not ask for Neon, AWS, Cognito or Cloudflare accounts or credentials. Use persistent PGlite and separate private and published local storage directories. Use the official public Turnstile test keys for development.
+- Keep database, storage, admin login and Turnstile behind small adapters so real services can replace them without rewriting features. Admin login begins in Phase 4. No admin API is available before then.
+- Refuse to start local adapters in production. Production must never display mock data or fake success.
+- Keep [pending setup](pending-setup.md) current with every real-service check outstanding. Phase 1 remains open until Neon verification passes.
+- Stop after each phase. Commit only after tests pass. Never commit environment files or credentials.
+
 ## Release boundaries
 
 Phase 1 covers database migrations, status rules and validation. Phase 2 adds upload sessions, verification and submission. Phase 3 builds the six-step form. Phase 4 starts with Cognito before admin review, notifications, pricing, publishing and public data integration. Phase 5 covers private edit links, document deletion and abandoned uploads. Stop after each phase.

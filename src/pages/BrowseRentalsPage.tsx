@@ -255,7 +255,9 @@ export function BrowseRentalsPage() {
                 </div>
               </div>
 
-              {filteredVehicles.length > 0 ? (
+              {VEHICLES.length === 0 ? (
+                <p role="status">No verified rentals are available yet.</p>
+              ) : filteredVehicles.length > 0 ? (
                 <div id="vehicle-grid" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
                   {filteredVehicles.map((v) => (
                     <VehicleCard key={v.id} vehicle={v} badgeTone="success" />

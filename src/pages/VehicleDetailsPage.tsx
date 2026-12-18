@@ -6,6 +6,15 @@ import { VEHICLES } from '../data/marketplaceData';
 
 export function VehicleDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  if (!VEHICLES.length) {
+    return <>
+      <Navbar activeSection="details" />
+      <main className="p-8">
+        No verified vehicle is available. <Link to="/browse">Browse rentals</Link>
+      </main>
+      <Footer />
+    </>;
+  }
   return <VehicleDetailsContent key={id ?? 'urban-pro'} id={id} />;
 }
 

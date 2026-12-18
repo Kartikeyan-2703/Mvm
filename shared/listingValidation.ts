@@ -55,6 +55,14 @@ export const preferences = ['phone','whatsapp','email'];
 export const sources = ['external','generator','battery','inverter'];
 export const consentKeys = ['terms','privacy','accuracy_authority','contact'];
 
+export function validateFile(kind: 'photos' | 'documents', file: Fields) {
+  const ext = typeof file.name === 'string' ? /\.([a-z]+)$/i.exec(file.name)?.[1].toLowerCase() : undefined;
+  return {
+    type: !!ext && oneOf(file.type, uploads[kind].types) && extensions[ext] === file.type,
+    size: typeof file.size === 'number' && Number.isSafeInteger(file.size) && file.size > 0 && file.size <= uploads.maxBytes,
+  };
+}
+
 export function validateSubmission(input: unknown, rules: ListingRules) {
   const data = record(input);
   const owner = record(data.owner);
@@ -146,10 +154,9 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
     files.forEach((item, i) => {
       const file = record(item);
       const key = kind + '.' + i;
-      const ext = typeof file.name === 'string' ? /\.([a-z]+)$/i.exec(file.name)?.[1].toLowerCase() : undefined;
-      check(!!ext && oneOf(file.type,limits.types) && extensions[ext] === file.type,key + '.type');
-      check(typeof file.size === 'number' && Number.isInteger(file.size) && file.size > 0 &&
-        file.size <= uploads.maxBytes,key + '.size');
+      const validity = validateFile(kind,file);
+      check(validity.type,key + '.type');
+      check(validity.size,key + '.size');
       if (kind === 'documents') {
         check(oneOf(file.document_type, documentTypes),key + '.document_type');
         if (file.expiry != null) check(validDate(file.expiry),key + '.expiry');

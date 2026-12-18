@@ -1,6 +1,29 @@
-# Moveon listing database · Phase 1
+# Moveon listing development
 
-**Verify migrations on Neon — pending.** Local verification is separate. No deployment, credentials, admin endpoints, application backend or AWS infrastructure are included.
+**Verify migrations on Neon — pending.** See [pending setup](../docs/pending-setup.md). The submission API runs locally. No deployment, admin endpoints or AWS infrastructure are included.
+
+## Run on Windows
+
+Use Node 24.13 or later. On a fresh checkout, install dependencies in both packages with `npm.cmd ci` and `npm.cmd --prefix backend ci`. From the repository root start both servers with one command.
+
+```powershell
+npm.cmd run dev:local
+```
+
+Open [List Your Vehicle](http://127.0.0.1:5174/list-vehicle). Stop with Ctrl+C. Port 5174 is reserved for this workflow. The usual Vite server on 5173 and production builds have no local submission adapter. Only run one process against the persistent database at a time.
+
+Use sample data. The browser loads Cloudflare's [public Turnstile test widget](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) for the upload session and again at final submission. Both calls require internet access. Only the challenge response goes to Siteverify with the test credential. No Cloudflare account or environment file is required. Offline verification fails closed. The automated HTTP suite substitutes the verification transport and tests replay separately.
+
+Startup migrates `backend/.pglite` and prints aggregate counts. Files stay in `backend/.storage/private`. The separate `published` folder remains empty until a later phase. Both paths are ignored by Git. Stop and restart to verify persistence. No documents are served by the local API. Local storage relies on the computer's filesystem permissions. Abandoned uploads can remain until Phase 5.
+
+### Local API
+
+1. POST `/api/upload-sessions` with a fresh Turnstile response for a one-hour bearer session. Only the hash is stored.
+2. POST `/api/uploads/presign` with the bearer and kind, display name, type and byte count. The response contains an upload ID and a five-minute one-use PUT capability. PUT the file to that URL with matching type and length.
+3. POST `/api/uploads/verify` with the bearer and upload ID. The server checks stored bytes, parses PDFs and decodes images. Photos are processed one at a time into JPEGs at most 1920 pixels per side. Verified photos retain no raw source. Each final document keeps its original format.
+4. POST `/api/listings` with the bearer, a UUID in the Idempotency-Key header, the normalized form in data and a fresh Turnstile response. A retry with the same session, key and data returns the existing reference. The server records local draft consent versions. Rejected validation rolls back the transaction.
+
+The local server limits requests per client address per minute to 10 session starts, 12 final submissions and 60 each for presign, PUT and verification. These counters reset on restart. An expired session requires a reload and fresh file selection. Draft answers persist in this browser until successful submission. Use the complete test suite below for isolated database and API checks.
 
 Read [the decisions](../docs/list-your-vehicle-decisions.md) and [the full specification](../docs/list-your-vehicle-spec.md). Use Node 24 and run these commands at the repository root.
 
@@ -9,7 +32,7 @@ npm --prefix backend ci
 npm --prefix backend test
 ```
 
-The default command uses a fresh in-memory PGlite instance and ignores Neon credentials. Both database clients are development dependencies. The shared tests load the sorted PostgreSQL migrations from disk, use savepoints for test isolation, explicitly check deferred constraints and roll back the entire verification transaction, including DDL. Nothing is seeded in the application.
+The default tests ignore Neon credentials. The Phase 1 suite uses fresh in-memory PGlite, loads the sorted PostgreSQL migrations from disk and rolls back the verification transaction. Phase 2 reopens a separate disk database and storage in a temporary test folder. Nothing is seeded in the application.
 
 ## Permanent migrations
 
@@ -30,10 +53,10 @@ The command requires the variable, checks the direct Neon hostname and connects 
 
 ## SQL review and manual checks
 
-1. Read [001_listings.sql](migrations/001_listings.sql) for domains, owner and vehicle fields, exact paise, consent versions, private upload sessions, files, audit records and notification tracking. Read [002_workflow.sql](migrations/002_workflow.sql) for the state graph, triggers and public view.
+1. Read [001_listings.sql](migrations/001_listings.sql) for the data model, [002_workflow.sql](migrations/002_workflow.sql) for workflow triggers and [003_uploads.sql](migrations/003_uploads.sql) for temporary upload slots and request hashes.
 2. Review [the fixture](tests/fixture.mjs) against the form. The owner and listing have independent IDs. Identical contacts remain separate. The database reference is display-only. The idempotency constraint protects listing creation. The later API must return the existing result for a legitimate retry.
 3. Run the local suite. Inspect the 64 transition combinations and the paths for rejection, correction and publication in [verify.mjs](tests/verify.mjs). A submitted listing is private. Only explicit review, approval and pricing permit publication. Changing an owner rate flags recheck and leaves the last customer price in place.
-4. For interactive SQL inspection on a clean scratch database, start a transaction, apply both SQL files in order and run the queries below in the same connection. Roll back when finished. The test suite already performs the fixture inserts and negative cases automatically.
+4. For interactive SQL inspection on a clean scratch database, start a transaction, apply the SQL files in order and run the queries below in the same connection. Roll back when finished.
 
 ```sql
 SELECT old_state, new_state
@@ -48,8 +71,7 @@ SELECT * FROM moveon.published_vehicles;
 
 ## Boundary for later phases
 
-- Normalized submissions use owner, vehicle, rates, photos, documents and consents as shown in the fixture. Shared validation expects normalized phones, integer paise and a supported-location predicate. It checks upload metadata. The backend signature check takes a trusted prefix and length from storage. Phase 2 must verify actual objects, decode images, strip metadata, resize and bind only verified files to a valid session. Never trust a client-supplied verification flag.
-- Create an owner, listing, rates and all four consent records in a single transaction. Policy versions must come from the server. Array values for the preferred periods can be bound using a text[] to moveon.period[] cast. Use explicit field mappings instead of inserting raw request objects. Validate photo count, cover, location, conditional requirements and consent checks before persisting.
+- The [API tests](tests/phase2.test.mjs) show how verified upload IDs extend the validation fixture. The server checks upload metadata against stored files and binds selected files, owner, listing, rates and all four consent records in one transaction.
 - Call moveon.transition(listing_id, target, cognito_sub, reason) only from a trusted service. Owner resubmission uses a null admin ID after token validation. The database checks transitions and attribution, not caller identity. Cognito, role grants, pricing calculations and API authorization are Phase 4. Do not expose base tables. Only reviewed public text, approved photo keys and customer prices belong in the public API.
 - Phase 5 must check eligibility and record the admin confirmation before deleting objects. The audit guard alone does not perform deletion. No booking state is inferred.
-- This phase leaves the existing mock frontend untouched. Before production, replace all mock public reads and fallback vehicles with published-only data and empty states.
+- Production displays empty rental states until a published-only service is connected. Development marketplace examples are separate from private listing submissions.

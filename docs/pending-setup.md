@@ -1,0 +1,22 @@
+# Listing setup still to verify
+
+Everything below is pending. Continue local work without accounts or keys. Production listing submissions stay disabled until a real service is configured and verified.
+
+## Phase 1 — PostgreSQL
+
+- [ ] **Verify migrations on Neon** using `npm --prefix backend run test:neon` on an empty development branch with the direct endpoint. Verify permanent migration and repeat execution separately after the rollback suite.
+- [ ] Verify roles and grants, backups and restores, connection pooling, transactions, concurrent retries and price recheck behavior against PostgreSQL. Keep the pooled runtime connection separate from the direct migration connection.
+
+## Phase 2 — Uploads and submissions
+
+- [ ] Verify the production frontend origin, HTTPS, server API configuration, rate limiting across instances, trusted client IP, redacted logs, and persistent idempotency on retries and timeouts. Check that builds exclude test adapters, demo data and simulated successes.
+- [ ] Verify two separate live Cloudflare Turnstile challenges. Test replay, expiry, expected hostname and actions, and failure handling on the real deployment. The [official test widget](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) returns a constant dummy token.
+- [ ] Review AWS SAM and obtain approval before provisioning. Test the Lambda image with Sharp, pooled Neon connections, function limits, secret handling and least-privilege IAM.
+- [ ] Test S3 private and publication buckets with public access blocked, encryption and browser CORS. Verify short-lived direct PUTs, signed type and length, overwrite protection, server inspection, EXIF removal and image limits. Check private documents cannot be served by S3, CloudFront or the frontend.
+- [ ] Verify production malware scanning and file processing failure recovery. Confirm document requirements, consent versions and commercial policies in [the decisions](list-your-vehicle-decisions.md) before accepting live data.
+
+## Later phases
+
+- [ ] Phase 4 starts with an admin identity adapter. Verify Cognito MFA, disabled registration, server authorization on every admin operation and Cognito subject IDs in history. Check invalid tokens and notification read tracking. No admin API exists yet.
+- [ ] Verify approval and pricing gates, published-only catalogue responses and CloudFront delivery from the separate published bucket. Only reviewed, processed photos should be copied.
+- [ ] Phase 5 covers single-listing edit links, expiry and revocation, five-minute audited document links, abandoned upload cleanup after 48 hours and audited document deletion after confirmation of no open rental deal. Test retention and recovery.

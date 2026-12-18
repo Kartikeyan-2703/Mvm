@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { documentTypes, uploads } from '../../../shared/listingValidation';
-import { localPreview } from '../../services/listingService';
 import { caption } from './model';
 import type { useAttachments } from './attachments';
 
@@ -13,16 +12,9 @@ export function Uploads({
   errors: Record<string, string>;
   attempted: boolean;
 }) {
-  const [fail, setFail] = useState(false);
   const [overLimit, setOverLimit] = useState('');
   return (
     <>
-      {localPreview && (
-        <label className="lv-check">
-          <input type="checkbox" checked={fail} onChange={(e) => setFail(e.target.checked)} />
-          Simulate one failed upload
-        </label>
-      )}
       {(['photos', 'documents'] as const).map((kind) => {
         const photos = kind === 'photos';
         const list = files.items.filter((i) => i.kind === kind);
@@ -46,7 +38,7 @@ export function Uploads({
                 className="sr-only"
                 multiple
                 accept={limit.types.join(',')}
-                disabled={!localPreview || list.length >= limit.max}
+                disabled={list.length >= limit.max}
                 onChange={(e) => {
                   const selected = Array.from(e.target.files ?? []);
                   e.target.value = '';
@@ -55,8 +47,7 @@ export function Uploads({
                     return;
                   }
                   setOverLimit('');
-                  files.add(kind, selected, fail);
-                  setFail(false);
+                  files.add(kind, selected);
                 }}
               />
               <svg

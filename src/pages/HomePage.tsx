@@ -762,7 +762,7 @@ export function HomePage() {
                 >
                   Popular Food Vehicles in {selectedCity}
                 </h2>
-                {!hasExactCityMatches && (
+                {!hasExactCityMatches && featuredVehicles.length > 0 && (
                   <p className="text-body-md text-on-surface-variant mt-1.5" data-design-text-token="body-md">
                     No local fleet units listed in {selectedCity} yet — showing top nearby deliverable vehicles across our
                     network.
@@ -796,6 +796,7 @@ export function HomePage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                {!featuredVehicles.length && <p role="status" className="col-span-full">No verified rentals are available yet.</p>}
                 {featuredVehicles.map((v) => (
                   <VehicleCard
                     key={v.id}

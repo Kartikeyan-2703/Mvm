@@ -7,11 +7,15 @@
   },
   "scripts": {
     "migrate": "node --env-file-if-exists=.env.local migrate.mjs",
-    "test": "node --test tests/phase1.test.mjs",
+    "test": "node --test tests/phase1.test.mjs tests/phase2.test.mjs",
     "test:neon": "node --env-file-if-exists=.env.local --test tests/neon.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "pg": "^8.23.1"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "sharp": "^0.35.6"
   }
 }

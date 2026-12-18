@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { Wizard } from '../components/listing/Wizard';
-import { localPreview, unavailable } from '../services/listingService';
+import { localListing, unavailable } from '../services/listingApi';
 import '../components/listing/listing.css';
 
 const pending = '[TO CONFIRM WITH MOVEON]';
@@ -64,7 +64,7 @@ export function ListVehiclePage() {
                 Have an unused food truck, cart or trailer? List it on Moveon and connect with people looking
                 to rent.
               </p>
-              {localPreview && (
+              {localListing && (
                 <a className="lv-primary" href="#listing">
                   Start Listing <span aria-hidden="true">↓</span>
                 </a>
@@ -80,7 +80,7 @@ export function ListVehiclePage() {
           </ul>
           <div className="lv-layout">
             <ListingGuide />
-            {localPreview ? (
+            {localListing ? (
               <Wizard />
             ) : (
               <div id="listing" className="lv-success" role="alert">

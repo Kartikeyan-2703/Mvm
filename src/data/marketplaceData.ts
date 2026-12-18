@@ -39,7 +39,7 @@ export interface Vehicle {
   gallery: VehiclePhoto[];
 }
 
-export const VEHICLES: Vehicle[] = [
+export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
   {
     id: 'urban-pro',
     title: 'Urban Pro Food Truck',

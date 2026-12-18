@@ -1,9 +1,11 @@
 // Phase 1 migration/test connection. Never bundle either driver into the frontend.
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { requireLocal } from './local-only.mjs';
 
 export async function connectDatabase(connectionString, localPath) {
   if (!connectionString) {
+    requireLocal();
     const { PGlite } = await import('@electric-sql/pglite');
     return new PGlite(localPath);
   }
