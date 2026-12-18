@@ -7,9 +7,12 @@ export function RequestAccess({ detail, save }: Props) {
   const { listing, editToken, history, hasDocuments } = detail;
   const [feedback, setFeedback] = useState('');
   const [confirmed, setConfirmed] = useState(false);
-  const reason = history.find((entry) => entry.action.endsWith('more_info_required'))?.note;
+  const ratesOnly = ['approved', 'published', 'inactive'].includes(listing.status);
+  const reason = ratesOnly
+    ? 'Please review and correct your owner rates.'
+    : history.find((entry) => entry.action.endsWith('more_info_required'))?.note;
   const link = location.origin + '/list-vehicle/edit/' + listing.id + '#' + editToken;
-  const message = `Hello, Moveon Motors needs more information about ${listing.reference}.\n\n${reason}\n\nPlease update your submission using this private link within seven days. Keep it confidential.\n${link}`;
+  const message = `Hello, Moveon Motors requests an update for ${listing.reference}.\n\n${reason}\n\nPlease update your submission using this private link within seven days. Keep it confidential.\n${link}`;
   async function copy(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -18,11 +21,11 @@ export function RequestAccess({ detail, save }: Props) {
       setFeedback('Clipboard access unavailable. Select the text and copy manually.');
     }
   }
-  if (listing.status === 'more_info_required')
+  if (ratesOnly || listing.status === 'more_info_required')
     return (
       <section className="rq-box mb-5">
         <div className="flex flex-wrap gap-3 items-center justify-between">
-          <h2>Private edit link</h2>
+          <h2>{ratesOnly ? 'Private rate correction' : 'Private edit link'}</h2>
           <span className="rq-chip">Valid for 7 days</span>
         </div>
         {editToken ? (
@@ -47,17 +50,22 @@ export function RequestAccess({ detail, save }: Props) {
             </div>
           </div>
         ) : (
-          <p>For privacy the original link cannot be shown again. Create a replacement if needed.</p>
+          <p>
+            {ratesOnly
+              ? 'The owner can correct their rates only. Public prices stay unchanged until you save pricing.'
+              : 'For privacy the original link cannot be shown again. Create a replacement if needed.'}
+          </p>
         )}
         <strong role="status">{feedback}</strong>
         <div className="flex flex-wrap justify-between gap-3 mt-4 pt-3 border-t items-center">
           <p>Nothing is sent automatically. A replacement cancels the previous link.</p>
           <button
             onClick={() => {
-              if (confirm('Cancel the old link and create a new one?')) save('renew_link');
+              if (confirm('Cancel the old link and create a new one?'))
+                save(ratesOnly ? 'rate_link' : 'renew_link');
             }}
           >
-            Create replacement link
+            {ratesOnly ? 'Create rate correction link' : 'Create replacement link'}
           </button>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { PoliciesPage } from './pages/PoliciesPage';
 import { CorrectionPage } from './pages/CorrectionPage';
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -24,6 +25,7 @@ const ROUTE_TITLES: Array<{ match: (path: string) => boolean; title: string }> =
   { match: (p) => p.startsWith('/list-vehicle'), title: 'List Your Vehicle — Moveon Food Truck Marketplace' },
   { match: (p) => p.startsWith('/events'), title: 'Rent for Events — Moveon Food Truck Marketplace' },
   { match: (p) => p.startsWith('/about'), title: 'About Moveon Motors — Rentals & Custom Builds' },
+  { match: (p) => p.startsWith('/policies'), title: 'Listing and enquiry policies | Moveon Motors' },
   { match: (p) => p.startsWith('/contact'), title: 'Contact Moveon Motors' },
   { match: (p) => p.startsWith('/admin'), title: 'Moveon Admin Dashboard — Marketplace Operations' },
 ];
@@ -71,6 +73,7 @@ export function App() {
           <Route path="/list-vehicle" element={<ListVehiclePage />} />
           <Route path="/events" element={<RentForEventsPage />} />
           <Route path="/about" element={<AboutPage />} />
+          <Route path="/policies" element={<PoliciesPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/admin" element={import.meta.env.DEV ? <AdminDashboardPage /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

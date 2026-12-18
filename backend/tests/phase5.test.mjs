@@ -26,12 +26,12 @@ test('Private corrections and retention', async (t) => {
   });
   const cookie = login.headers.get('set-cookie').split(';')[0];
   let session = '';
-  async function api(path, body, status = 200) {
+  async function api(path, body, status = 200, key = crypto.randomUUID()) {
     const r = await fetch(app.origin + '/api/' + path, {
       method: body ? 'POST' : 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Idempotency-Key': crypto.randomUUID(),
+        'Idempotency-Key': key,
         authorization: 'Bearer ' + session,
         cookie: path.startsWith('admin/') ? cookie : '',
       },
@@ -135,26 +135,30 @@ test('Private corrections and retention', async (t) => {
     await correction(token, 'photo', { photo: photos[0].uploadId });
     await correction(token, 'photo', { photo: documents[0].uploadId }, 404);
   });
-  await t.test('Owner cannot change workflow, prices, unrelated files or another owner profile', async () => {
-    const otherDetail = await api('admin/requests/' + other);
-    for (const change of [
-      (x) => (x.vehicle.status = 'published'),
-      (x) => x.rates.daily++,
-      (x) => x.vehicle.deposit_paise++,
-      (x) => (x.vehicle.owner_id = otherDetail.owner.id),
-      (x) => (x.vehicle.customer_paise = 1),
-      (x) => (x.photos[0].uploadId = otherDetail.files.find((f) => f.kind === 'photo').id),
-      (x) => (x.documents[0].uploadId = otherDetail.files.find((f) => f.kind === 'document').id),
-    ]) {
-      const altered = structuredClone(data);
-      change(altered);
-      await save(altered, 422);
-    }
-    assert.equal((await api(path)).listing.status, 'more_info_required');
-  });
+  await t.test(
+    'Owner cannot change workflow, customer prices, unrelated files or another owner profile',
+    async () => {
+      const otherDetail = await api('admin/requests/' + other);
+      for (const change of [
+        (x) => (x.vehicle.status = 'published'),
+        (x) => (x.rates.commission = 20),
+        (x) => x.vehicle.deposit_paise++,
+        (x) => (x.vehicle.owner_id = otherDetail.owner.id),
+        (x) => (x.vehicle.customer_paise = 1),
+        (x) => (x.photos[0].uploadId = otherDetail.files.find((f) => f.kind === 'photo').id),
+        (x) => (x.documents[0].uploadId = otherDetail.files.find((f) => f.kind === 'document').id),
+      ]) {
+        const altered = structuredClone(data);
+        change(altered);
+        await save(altered, 422);
+      }
+      assert.equal((await api(path)).listing.status, 'more_info_required');
+    },
+  );
   await t.test(
     'Replacement, change history, notification, used link and shared owner isolation',
     async () => {
+      data.rates.daily = 150000;
       data.vehicle.description = 'Corrected kitchen description';
       data.owner.full_name = 'Corrected Owner';
       data.documents = [{ ...(await upload('documents')), document_type: 'insurance' }];
@@ -165,7 +169,8 @@ test('Private corrections and retention', async (t) => {
       assert.equal(d.listing.status, 'submitted');
       assert.equal(d.owner.full_name, data.owner.full_name);
       assert.equal((await api('admin/requests/' + other)).owner.full_name, 'Test Owner');
-      assert.match(d.history[0].note, /vehicle.description.*documents/);
+      assert.ok(d.history.some((h) => /vehicle.description.*documents/.test(h.note)));
+      assert.equal(Number(d.rates.find((r) => r.period === 'daily').owner_paise), 150000);
       assert.equal((await api('admin/notifications')).filter((n) => n.listing_id === id).length, 2);
     },
   );
@@ -189,7 +194,7 @@ test('Private corrections and retention', async (t) => {
       );
     },
   );
-  await t.test('Deletion blocked in approved, published and inactive, allowed in archived', async () => {
+  await t.test('Deletion blocked in approved and published', async () => {
     await action('under_review');
     await action('approved');
     await blocked();
@@ -201,8 +206,118 @@ test('Private corrections and retention', async (t) => {
     });
     await action('published', { photos: photos.map((f) => f.uploadId) });
     await blocked();
+  });
+  await t.test('Private owner rate changes preserve published prices and block reuse', async () => {
+    await action('rate_link');
+    const code = d.editToken;
+    const view = await correction(code);
+    assert.deepEqual(Object.keys(view).sort(), ['rates', 'ratesOnly', 'reference', 'revision']);
+    const update = {
+      revision: view.revision,
+      turnstile: 'test',
+      data: { rates: { ...view.rates, daily: 190000 } },
+    };
+    await correction(code, 'submit', { ...update, data: { ...update.data, commission: 10 } }, 422);
+    await correction(code, 'submit', update);
+    await correction(code, 'open', {}, 410);
+    d = await api(path);
+    const daily = d.rates.find((r) => r.period === 'daily');
+    assert.equal(Number(daily.customer_paise), 165000);
+    assert.equal(Number(daily.owner_paise), 190000);
+    assert.equal(daily.needs_recheck, true);
+    assert.equal(d.listing.status, 'published');
+    const price = async () =>
+      Number(
+        (await api('vehicles')).find((v) => v.id === id).prices.find((p) => p.period === 'daily')
+          .customerPaise,
+      );
+    assert.equal(await price(), 165000);
+    assert.ok(d.history.some((h) => h.action === 'Updated daily owner rate' && h.note.includes('1900.00')));
+    await action('price', {
+      rates: [
+        { period: 'daily', type: 'percent', commission: '10', override: '', quote: false },
+        { period: 'event', quote: true },
+      ],
+    });
+    assert.equal(await price(), 209000);
+  });
+  await t.test('All enquiry sources, duplicate prevention, inbox authorization and concurrency', async () => {
+    const base = { name: 'Demo Customer', phone: '9000000000', message: 'Test', start: '2099-12-11' };
+    const vehicleQuery = {
+      data: { ...base, source: 'vehicle', period: 'daily', listing: id, end: '2099-12-14' },
+      turnstile: 'test',
+    };
+    const key = crypto.randomUUID();
+    const receipt = await api('enquiries', vehicleQuery, 200, key);
+    assert.match(receipt.reference, /^MOV-ENQ-[A-F0-9]{32}$/);
+    assert.deepEqual(await api('enquiries', vehicleQuery, 200, key), receipt);
+    assert.deepEqual(await api('enquiries', vehicleQuery), receipt);
+    await api('enquiries', {
+      turnstile: 'test',
+      data: {
+        ...base,
+        source: 'event',
+        city: 'Chennai',
+        eventType: 'Wedding',
+        guests: 'Under 200 guests',
+        fleet: '1 Food Truck',
+      },
+    });
+    await api('enquiries', {
+      turnstile: 'test',
+      data: {
+        name: 'Demo',
+        phone: base.phone,
+        source: 'contact',
+        topic: 'Vehicle Rental Enquiry',
+        city: 'Chennai',
+        message: 'Need a vehicle',
+      },
+    });
+    await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, status: 'closed' } }, 422);
+    await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, end: '2099-12-10' } }, 422);
+    await api(
+      'enquiries',
+      { ...vehicleQuery, data: { ...vehicleQuery.data, message: 'Different' } },
+      409,
+      key,
+    );
+    const items = await api('admin/enquiries');
+    assert.equal(items.length, 3);
+    const route = 'admin/enquiries/' + items.find((e) => e.source === 'vehicle').id;
+    for (const p of ['admin/enquiries', route])
+      assert.equal((await fetch(app.origin + '/api/' + p)).status, 401);
+    const item = await api(route);
+    assert.equal(item.details.listing, id);
+    const followUp = { status: 'contacted', note: 'Called', revision: item.revision };
+    assert.equal(
+      (
+        await fetch(app.origin + '/api/' + route, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(followUp),
+        })
+      ).status,
+      401,
+    );
+    assert.equal((await api(route, followUp)).history[0].note, 'Called');
+    await api(route, followUp, 409);
+    const catalogue = JSON.stringify(await api('vehicles'));
+    for (const secret of [
+      'Demo Customer',
+      receipt.reference,
+      '9000000000',
+      'Called',
+      'owner_paise',
+      'commission',
+      'PRIVATE_RC',
+    ])
+      assert.ok(!catalogue.includes(secret));
     await action('inactive');
+    await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, message: 'Changed' } }, 409);
     await blocked();
+  });
+  await t.test('Archive allows document removal', async () => {
     await action('archived');
     await action('delete_documents', { confirmed: true });
   });

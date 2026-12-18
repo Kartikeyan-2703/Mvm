@@ -525,7 +525,7 @@ export function LoginPage({ defaultMode = 'login' }: LoginPageProps) {
                         type="email"
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}
-                        placeholder="you@moveonmotors.in"
+                        placeholder="you@example.com"
                         autoComplete="email"
                         required
                         className="w-full h-11 px-3.5 rounded-lg bg-surface-low border border-outline-variant text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
@@ -659,7 +659,7 @@ export function LoginPage({ defaultMode = 'login' }: LoginPageProps) {
                         type="tel"
                         value={regPhone}
                         onChange={(e) => setRegPhone(e.target.value)}
-                        placeholder="+91 98400 12345"
+                        placeholder="Mobile number"
                         autoComplete="tel"
                         required
                         className="w-full h-10 px-3.5 rounded-lg bg-surface-low border border-outline-variant text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
@@ -750,7 +750,7 @@ export function LoginPage({ defaultMode = 'login' }: LoginPageProps) {
                             type="email"
                             value={forgotEmail}
                             onChange={(e) => setForgotEmail(e.target.value)}
-                            placeholder="you@moveonmotors.in"
+                            placeholder="you@example.com"
                             required
                             className="w-full h-11 px-3.5 rounded-lg bg-surface-low border border-outline-variant text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                           />
@@ -884,11 +884,11 @@ export function LoginPage({ defaultMode = 'login' }: LoginPageProps) {
 
                   <p className="text-[12px] text-on-surface-variant leading-relaxed">
                     By logging in, you agree to Moveon&apos;s{' '}
-                    <a href="#terms" className="underline text-on-surface hover:text-primary">
+                    <a href="/policies#terms" className="underline text-on-surface hover:text-primary">
                       Terms &amp; Conditions
                     </a>{' '}
                     and{' '}
-                    <a href="#privacy" className="underline text-on-surface hover:text-primary">
+                    <a href="/policies#privacy" className="underline text-on-surface hover:text-primary">
                       Privacy Policy
                     </a>
                     .
@@ -1174,37 +1174,7 @@ export function LoginPage({ defaultMode = 'login' }: LoginPageProps) {
               </p>
 
               <div className="flex flex-col gap-2.5 pt-1">
-                <a
-                  href="mailto:support@moveonmotors.in"
-                  className="h-11 px-4 rounded-lg bg-surface-low border border-outline-variant flex items-center justify-between text-label-lg text-on-surface hover:border-primary hover:text-primary transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-primary text-title-md" aria-hidden="true">
-                      mail
-                    </span>
-                    <span>Contact Moveon</span>
-                  </span>
-                  <span className="material-symbols-outlined text-on-surface-variant text-title-md" aria-hidden="true">
-                    chevron_right
-                  </span>
-                </a>
-
-                <a
-                  href="https://wa.me/919840012345"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="h-11 px-4 rounded-lg bg-primary text-on-primary flex items-center justify-between text-label-lg hover:bg-primary-hover transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                      chat
-                    </span>
-                    <span>WhatsApp Support</span>
-                  </span>
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    open_in_new
-                  </span>
-                </a>
+                <Link to="/contact" className="text-primary underline">Contact Moveon</Link>
               </div>
             </aside>
           </div>
@@ -1273,10 +1243,10 @@ export function LoginPage({ defaultMode = 'login' }: LoginPageProps) {
 
             <div className="lg:col-span-1 flex flex-col gap-2">
               <h3 className="font-title text-title-md text-on-surface">Legal</h3>
-              <a id="terms" href="#terms" className="text-body-md text-on-surface-variant hover:text-primary">
+              <a id="terms" href="/policies#terms" className="text-body-md text-on-surface-variant hover:text-primary">
                 Terms &amp; Conditions
               </a>
-              <a id="privacy" href="#privacy" className="text-body-md text-on-surface-variant hover:text-primary">
+              <a id="privacy" href="/policies#privacy" className="text-body-md text-on-surface-variant hover:text-primary">
                 Privacy Policy
               </a>
             </div>

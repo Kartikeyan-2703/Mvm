@@ -87,9 +87,9 @@ function Pricing({ detail, save }: { detail: Detail; save: Save }) {
         period: r.period,
         type,
         commission,
-        quote: r.quote_required,
+        quote: r.needs_recheck ? r.owner_paise == null : r.quote_required,
         override:
-          r.customer_paise != null && Number(r.customer_paise) !== price?.calculated
+          !r.needs_recheck && r.customer_paise != null && Number(r.customer_paise) !== price?.calculated
             ? String(Number(r.customer_paise) / 100)
             : '',
       };
@@ -110,7 +110,7 @@ function Pricing({ detail, save }: { detail: Detail; save: Save }) {
             <div>
               <b>{human(r.period)} · Owner rate</b>
               <h2>{money(orig.owner_paise)}</h2>
-              {orig.needs_recheck && <strong>Recheck required</strong>}
+              {orig.needs_recheck && <strong>Recheck required{orig.customer_paise!=null?' · Current customer price ₹'+Number(orig.customer_paise)/100:''}</strong>}
             </div>
             <div>
               <b>Commission</b>

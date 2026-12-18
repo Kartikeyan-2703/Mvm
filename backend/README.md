@@ -78,16 +78,24 @@ SELECT * FROM moveon.published_vehicles;
 
 ## Local listing review
 
-Run `npm run dev:local` at the repository root. Use http://127.0.0.1:5174/list-vehicle to submit test data and /admin to review it. Enter a local name (2–32 letters, digits, underscores or hyphens) and the temporary code printed in the terminal. Keep that code private. Restarting invalidates sessions and links but keeps listings. Use a private window and a different name to test conflicts.
+Run `npm run dev:local` at the repository root. Use http://127.0.0.1:5174/list-vehicle to submit test data and /admin to review it. Enter a local name (2–32 letters, digits, underscores or hyphens) and the temporary code printed in the terminal. Keep that code private. Restarting invalidates admin sessions and document links. Listings and unexpired owner edit links persist. Use a private window and a different name to test conflicts.
 
-Open a request, start review and select the photos to approve. Inspect each document and check the text and photos for private information. Approve, save pricing and publish. Only photos selected at publication are copied. Check /browse and the vehicle page. Deactivate or archive and refresh the public page. Other dashboard tabs are demos. Use synthetic data only.
+Open a request, start review and select the photos to approve. Inspect each document and check the text and photos for private information. Approve, save pricing and publish. Only photos selected at publication are copied. Check /browse and the vehicle page. Deactivate or archive and refresh the public page. Customer Enquiries opens the local inbox. Use synthetic data only.
 
 ## Local corrections and retention
 
 Run `npm run dev:local`. In /admin open a submitted request, start review, enter a reason and choose **Request more information**. Copy the private URL or the complete WhatsApp text while it is visible. The local address works only on this computer. Paste in another browser profile for testing. Nothing is sent automatically. Treat the link like a password.
 
-Use **Create replacement link** to revoke a previous link. The owner reviews prefilled answers, edits details, replaces files as needed and accepts the declarations again. See **Notes & history** for changed fields and **Listing requests** for the new notification. Pricing stays locked. If the owner corrects a shared contact record, review the potential owner match again.
+Use **Create replacement link** to revoke a previous link. The owner reviews prefilled answers, edits details, replaces files as needed and accepts the declarations again. See **Notes & history** for changed fields and **Listing requests** for the new notification. Owner rates can be corrected. Admin pricing stays locked. If the owner corrects a shared contact record, review the potential owner match again.
 
 For a rejected or archived request, confirm **No rental deal is open** before deleting documents. This permanently removes current and superseded document files. Metadata and the confirmation stay in the audit trail. Once revoked, documents are inaccessible. A failed storage removal stays queued for retry at local startup.
 
 Stop the local server and any other process using the PGlite directory. From the repository root run `npm --prefix backend run cleanup`. It removes raw and processed files for expired, unattached upload sessions older than 48 hours. Submitted sessions and their files are excluded regardless of status. Run again to confirm zero remaining eligible slots.
+
+## Enquiries and rate review
+
+Use sample contact details at /contact, /events and on a published vehicle. A successful submission returns a MOV-ENQ reference. Search for it in Customer Enquiries in /admin. Open the record, change its status, add an internal note and refresh. A second admin working on an older revision should be asked to reload. A receipt does not book a vehicle.
+
+On an approved, published or inactive request, choose **Create rate correction link**. Copy the private URL into a separate browser profile and change an existing rate. Verify the notification, audit trail and review flag. The public price changes only after **Save pricing**. Check /policies for draft terms and privacy notices.
+
+The optional foundation.sam.json file describes an AWS budget notification, a software MFA admin pool, two private buckets and photo delivery through CloudFront. Required parameters are BudgetUSD, BillingEmail and FrontendOrigin. The billing email alert threshold is 80% of the supplied monthly budget. No application endpoint is included. Never deploy the local server or test adapters.

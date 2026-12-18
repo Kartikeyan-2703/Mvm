@@ -1,27 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { choices } from '../../shared/enquiries';
+import { EnquiryForm } from '../components/EnquiryForm';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
 import { useLocationContext } from '../context/locationContextStore';
 
 export function ContactPage() {
   const { selectedCity } = useLocationContext();
-
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [topic, setTopic] = useState('Vehicle Rental Enquiry');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!name.trim() || !phone.trim() || !message.trim()) {
-      setError('Please enter your name, phone number, and message.');
-      return;
-    }
-
-    setError('Online enquiries are unavailable. Nothing was sent. Please call us or use the WhatsApp link.');
-  }
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface font-body antialiased">
@@ -47,83 +31,46 @@ export function ContactPage() {
                 Contact Moveon Motors
               </h1>
               <p className="text-body-lg text-on-surface-variant mt-2.5" data-design-text-token="body-lg">
-                Reach out for food truck rentals, custom vehicle manufacturing, owner listings, or event fleet deployments.
+                Reach out for food truck rentals, custom vehicle manufacturing, owner listings, or event fleet
+                deployments.
               </p>
             </div>
           </div>
         </section>
 
         <section className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-11 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Direct Channels */}
-          <div className="lg:col-span-5 flex flex-col gap-4">
-            <div className="bg-surface-low rounded-xl border border-outline-variant p-4 sm:p-5 flex flex-col gap-4">
-              <h2 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
-                Direct Support Channels
-              </h2>
-
-              <div className="flex items-start gap-3.5">
-                <span className="material-symbols-outlined text-primary mt-0.5" aria-hidden="true">
-                  location_on
-                </span>
-                <div>
-                  <p className="font-title text-title-md text-on-surface">Chennai Operations Hub</p>
-                  <p className="text-body-md text-on-surface-variant">
-                    Industrial Fabrication &amp; Rental Yard, Guindy – OMR Corridor, Chennai, Tamil Nadu
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3.5">
-                <span className="material-symbols-outlined text-primary mt-0.5" aria-hidden="true">
-                  call
-                </span>
-                <div>
-                  <p className="font-title text-title-md text-on-surface">Phone &amp; Fleet Desk</p>
-                  <p className="text-body-md text-on-surface-variant">+91 98400 12345 (Mon–Sat, 9 AM – 7 PM)</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3.5">
-                <span className="material-symbols-outlined text-primary mt-0.5" aria-hidden="true">
-                  mail
-                </span>
-                <div>
-                  <p className="font-title text-title-md text-on-surface">Email Support</p>
-                  <p className="text-body-md text-on-surface-variant">hello@moveonmotors.in</p>
-                </div>
-              </div>
-
-              <a
-                href="https://wa.me/919840012345"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg hover:bg-primary-hover transition-colors self-start"
-              >
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                  chat
-                </span>
-                <span data-design-text-token="label-lg">Chat on WhatsApp</span>
-              </a>
-            </div>
-          </div>
-
+          <aside className="lg:col-span-5 bg-surface-low p-6 rounded-xl">
+            <h2 className="font-headline text-headline-md">How can we help?</h2>
+            <p className="mt-3">
+              Choose a topic and include your preferred dates, city and vehicle requirements. For an existing
+              request, include your reference number. Keep private documents and edit links out of your
+              message.
+            </p>
+          </aside>
           {/* Enquiry Form */}
           <div className="lg:col-span-7 bg-surface rounded-xl border border-outline-variant shadow-sm p-4 sm:p-5">
-            <h2 className="font-headline text-headline-md text-on-surface mb-1.5" data-design-text-token="headline-md">
+            <h2
+              className="font-headline text-headline-md text-on-surface mb-1.5"
+              data-design-text-token="headline-md"
+            >
               Send an Enquiry
             </h2>
             <p className="text-body-md text-on-surface-variant mb-4" data-design-text-token="body-md">
               Share your target city ({selectedCity}), launch dates, or custom fabrication requirements.
             </p>
 
-            <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5" noValidate>
+            <EnquiryForm
+              source="contact"
+              context={{ city: selectedCity }}
+              label="Submit Enquiry"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+            >
               <label className="flex flex-col gap-1.5">
                 <span className="text-label-lg text-on-surface">Your Name *</span>
                 <input
                   type="text"
                   required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  name="name"
                   placeholder="e.g. Karthik Subramanian"
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
@@ -134,9 +81,8 @@ export function ContactPage() {
                 <input
                   type="tel"
                   required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98400 12345"
+                  name="phone"
+                  placeholder="Mobile number"
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </label>
@@ -145,8 +91,7 @@ export function ContactPage() {
                 <span className="text-label-lg text-on-surface">Email Address</span>
                 <input
                   type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  name="email"
                   placeholder="founder@brand.in"
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
@@ -155,14 +100,12 @@ export function ContactPage() {
               <label className="flex flex-col gap-1.5">
                 <span className="text-label-lg text-on-surface">Enquiry Type</span>
                 <select
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
+                  name="topic"
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <option>Vehicle Rental Enquiry</option>
-                  <option>Custom Build &amp; Fabrication (Moveon Builds)</option>
-                  <option>List My Vehicle as Owner</option>
-                  <option>Event Fleet Booking</option>
+                  {choices.topic.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
                 </select>
               </label>
 
@@ -171,30 +114,12 @@ export function ContactPage() {
                 <textarea
                   rows={4}
                   required
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  name="message"
                   placeholder={`Tell us about your menu, target dates, or vehicle specs in ${selectedCity}...`}
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </label>
-
-              {error && (
-                <div role="alert" className="sm:col-span-2 p-3.5 rounded-lg bg-error-container text-on-error-container text-body-md">
-                  {error}
-                </div>
-              )}
-
-              <div className="sm:col-span-2 pt-1">
-                <button
-                  type="submit"
-                  className="w-full px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg hover:bg-primary-hover disabled:opacity-60 transition-colors"
-                >
-                  Submit Enquiry
-                </button>
-              </div>
-            </form>
-
-
+            </EnquiryForm>
           </div>
         </section>
       </main>

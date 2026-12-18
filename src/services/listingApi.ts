@@ -61,7 +61,7 @@ function widget() {
 }
 
 // Each call creates and disposes its own invisible test challenge. Never cache responses.
-export async function challenge(action: 'upload_session' | 'submit_listing') {
+export async function challenge(action: 'upload_session' | 'submit_listing' | 'customer_enquiry') {
   if (!localListing) throw new Error(unavailable);
   const api = await widget();
   const host = document.createElement('div');

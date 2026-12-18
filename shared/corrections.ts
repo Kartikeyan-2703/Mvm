@@ -10,5 +10,5 @@ export const lockedTerms = [
   'delivery_paise',
 ];
 export function lockedField(path: string) {
-  return path.startsWith('rates.') || lockedTerms.some((key) => path === 'vehicle.' + key);
+  return lockedTerms.some((key) => path === 'vehicle.' + key);
 }

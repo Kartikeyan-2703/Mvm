@@ -1,3 +1,4 @@
+import { inbox } from './enquiries.mjs';
 import { issueLink } from './corrections.mjs';
 import { revokeDocuments, finishRemovals } from './retention.mjs';
 import { randomUUID } from 'node:crypto';
@@ -45,6 +46,7 @@ async function detail(q, id) {
     notes: await q('SELECT * FROM moveon.admin_notes WHERE listing_id=$1 ORDER BY id DESC', id),
     history: await q(
       `SELECT changed_at AS time,admin_id,concat_ws(' → ',old_status,new_status) AS action,note FROM moveon.status_history WHERE listing_id=$1
+ UNION ALL SELECT changed_at,NULL,'Updated '||period::text||' owner rate',concat(coalesce((old_paise/100.0)::numeric(20,2)::text,'Quote'),' to ',coalesce((new_paise/100.0)::numeric(20,2)::text,'Quote'),' INR') FROM moveon.rate_changes WHERE listing_id=$1
  UNION ALL SELECT created_at,admin_id,action,detail::text FROM moveon.admin_audit WHERE listing_id=$1 ORDER BY time DESC`,
       id,
     ),
@@ -127,7 +129,15 @@ async function change(db, storage, id, admin, body) {
           JSON.stringify(data),
         );
       let editToken;
-      if (action === 'delete_documents') {
+      if (action === 'rate_link') {
+        ensure(
+          ['approved', 'published', 'inactive'].includes(current.status),
+          422,
+          'Rate correction unavailable.',
+        );
+        editToken = await issueLink(q, id, admin, true);
+        await audit('Issued private rate link', 'Previous link cancelled');
+      } else if (action === 'delete_documents') {
         await revokeDocuments(q, current, admin, body.confirmed);
       } else if (action === 'renew_link') {
         ensure(current.status === 'more_info_required', 422, 'Request more information first.');
@@ -265,6 +275,9 @@ export function marketplace({ db, storage, auth, json }) {
     const user = await auth.authenticate(req);
     const { admin } = user;
     const path = url.slice('/api/admin/'.length);
+    if (path === 'enquiries' && get) return inbox(db, admin);
+    if (/^enquiries\/[a-f0-9-]{36}$/.test(path) && (get || method === 'POST'))
+      return inbox(db, admin, path.split('/')[1], get ? undefined : await json(req));
     if (get && path === 'me') return { admin };
     if (method === 'POST' && path === 'logout') return auth.logout(req, res);
     if (get && path === 'requests')

@@ -25,4 +25,11 @@ Everything below is pending. Continue local work without accounts or keys. Produ
 - [ ] Test single-listing links on HTTPS, including WhatsApp fragment preservation, redacted logging, expiry, renewal races, resubmission and notifications on Neon.
 - [ ] Verify Cognito attribution and S3 removal of replaced documents, object versions and retries. Confirm retention rules and policy text before live use.
 - [ ] Verify the 48-hour job on staging storage, including incomplete uploads and exclusion of submitted listings. No scheduler was deployed.
-- [ ] Confirm contact destinations before launch. Enquiry and booking services are unavailable.
+- [ ] Confirm contact destinations before launch. Local enquiries persist. Verify all three real enquiry sources and admin follow-up before launch. Enquiries do not make bookings.
+
+## Release checks
+
+- [ ] Validate backend/foundation.sam.json with SAM and review the actual billing alert destination, budget and frontend origin. No resources have been provisioned.
+- [ ] Implement and test the live service adapters, Lambda API and scheduled cleanup with isolated staging data. The current runtime is deliberately local. Check admin identity, access logs, Turnstile customer_enquiry checks and limits across instances.
+- [ ] Verify Cloudflare hosting, domain, HTTPS, backup restore, error monitoring, billing alerts and live end-to-end tests before enabling real submissions.
+- [ ] Confirm the business contact channels, naming, commercial rules, retention, consent versions, FAQs and final terms and privacy notices. The local draft must not be treated as approved policy.

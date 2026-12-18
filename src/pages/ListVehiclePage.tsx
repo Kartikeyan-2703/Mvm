@@ -5,28 +5,27 @@ import { Wizard } from '../components/listing/Wizard';
 import { localListing, unavailable } from '../services/listingApi';
 import '../components/listing/listing.css';
 
-const pending = '[TO CONFIRM WITH MOVEON]';
 const questions = [
-  ['Is there a fee to submit a vehicle?', pending],
+  ['Is there a fee to submit a vehicle?', 'The form collects no payment. Ask Moveon about any applicable charges before agreeing to list.'],
   [
     'When will my listing be published?',
-    'Publication requires Moveon review, approval and pricing. The review timeline is ' + pending,
+    'Publication requires Moveon review, approval and pricing. Contact Moveon with your reference for an update.',
   ],
-  ['Can I list more than one vehicle?', pending],
+  ['Can I list more than one vehicle?', 'Use a separate submission for each vehicle.'],
   [
     'What documents are required?',
     'Documents are optional at submission. Moveon may request ownership proof or written authorization during verification.',
   ],
   [
     'How does Moveon handle enquiries?',
-    'Moveon shares relevant customer enquiries with you and coordinates booking discussions.',
+    'Customer enquiries go to the Moveon team for follow-up. An enquiry does not reserve your vehicle.',
   ],
-  ['Can I change my price or availability later?', pending],
+  ['Can I change my price or availability later?', 'Contact Moveon with your reference. Ask for a private link to correct rates, or tell the team which availability details changed.'],
   [
     'Does submitting a listing guarantee a rental?',
     'No. Submission does not guarantee publication, bookings or rental income.',
   ],
-  ['How does Moveon’s commission work?', pending],
+  ['How does Moveon’s commission work?', 'Moveon adds a percentage or fixed amount to your rate. The team reviews the final customer price before publication.'],
 ];
 
 function ListingGuide() {
@@ -102,10 +101,9 @@ export function ListVehiclePage() {
             ))}
             <h3>Need help listing your vehicle?</h3>
             <p>
-              <a href="tel:+919840012345">+91 98400 12345</a> ·{' '}
-              <a href="https://wa.me/919840012345">WhatsApp</a>
+              <Link to="/contact">Contact Moveon</Link>
             </p>
-            <p id="listing-policies">Terms &amp; Conditions and Privacy Policy {pending}</p>
+            <p id="listing-policies"><Link target="_blank" to="/policies#terms">Terms &amp; Conditions</Link> · <Link target="_blank" to="/policies#privacy">Privacy Policy</Link></p>
           </section>
         </div>
       </main>

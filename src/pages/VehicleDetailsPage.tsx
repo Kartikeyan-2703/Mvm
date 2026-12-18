@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { EnquiryForm } from '../components/EnquiryForm';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
@@ -22,17 +23,12 @@ export function VehicleDetailsPage() {
 
 function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles: Rental[] }) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const [enquirySubmitted, setEnquirySubmitted] = useState(false);
 
   useEffect(() => {
     document.title = `${vehicle.title} — Vehicle Details | Moveon`;
   }, [vehicle.title]);
   const similarVehicles = vehicles.filter(v=>v.id!==vehicle.id && v.city===vehicle.city).slice(0,3);
   const photos = vehicle.gallery;
-  function handleEnquiry(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setEnquirySubmitted(true);
-  }
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface font-body antialiased pb-24 lg:pb-0">
@@ -230,13 +226,13 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
               </span>
             </div>
 
-            <form onSubmit={handleEnquiry} className="flex flex-col gap-3.5">
+            <EnquiryForm key={vehicle.id} source="vehicle" context={{listing:vehicle.id}} label="Enquire Now" className="flex flex-col gap-3.5">
               <label className="flex flex-col gap-1.5">
                 <span className="text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
                   Rental Duration
                 </span>
                 <select
-                  id="enq-duration"
+                  id="enq-duration" name="period"
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT bg-surface-low border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {Object.entries(vehicle.priceLabels).map(([period,label])=><option key={period} value={period}>{period} ({label})</option>)}
@@ -249,7 +245,7 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
                     Start Date
                   </span>
                   <input
-                    type="date"
+                    type="date" name="start"
                     required
                     className="w-full px-3 py-2.5 rounded-DEFAULT bg-surface-low border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   />
@@ -259,40 +255,17 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
                     End Date
                   </span>
                   <input
-                    type="date"
+                    type="date" name="end"
                     required
                     className="w-full px-3 py-2.5 rounded-DEFAULT bg-surface-low border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   />
                 </label>
               </div>
 
-              <button
-                type="submit"
-                className="w-full px-5 py-2.5 rounded-full bg-primary text-on-primary text-label-lg hover:bg-primary-hover transition-colors"
-              >
-                <span data-design-text-token="label-lg">Enquire Now</span>
-              </button>
-
-              <a
-                href={`https://wa.me/919840012345?text=${encodeURIComponent(`Hi Moveon, I am interested in the ${vehicle.title} in ${vehicle.city}`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full px-5 py-2.5 rounded-full bg-surface border border-outline-variant text-on-surface text-label-lg inline-flex items-center justify-center gap-2 hover:bg-surface-low transition-colors"
-              >
-                <span className="material-symbols-outlined text-primary text-title-md" aria-hidden="true">
-                  chat
-                </span>
-                <span data-design-text-token="label-lg">WhatsApp Enquiry</span>
-              </a>
-
-              {enquirySubmitted && (
-                <div role="alert" className="p-3.5 rounded-lg bg-surface-low text-on-surface text-body-md">
-                  <span data-design-text-token="body-md">
-                    Online enquiries are unavailable. Your message has not been sent.
-                  </span>
-                </div>
-              )}
-            </form>
+              <label>Your name<input name="name" required className="block w-full rounded-lg border-outline-variant"/></label>
+              <label>Phone number<input type="tel" name="phone" required className="block w-full rounded-lg border-outline-variant"/></label>
+              <label>Requirements (optional)<textarea name="message" className="block w-full rounded-lg border-outline-variant"/></label>
+            </EnquiryForm>
           </aside>
         </div>
 
@@ -348,9 +321,6 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <a href="https://wa.me/919840012345" className="px-4 py-2.5 rounded-full border border-outline-variant text-label-lg text-on-surface">
-            <span data-design-text-token="label-lg">WhatsApp</span>
-          </a>
           <button
             type="button"
             onClick={() => document.getElementById('enquiry')?.scrollIntoView()}

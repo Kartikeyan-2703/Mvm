@@ -5,17 +5,18 @@ import { hash, isUuid, session } from './uploads.mjs';
 import { ensure } from './errors.mjs';
 import { only, validate, insert, attach, vehicleColumns, ownerColumns } from './submissions.mjs';
 
-export async function issueLink(q, id, admin) {
+export async function issueLink(q, id, admin, ratesOnly = false) {
   const token = randomBytes(32).toString('hex');
   await q(
     'UPDATE moveon.edit_tokens SET revoked_at=clock_timestamp() WHERE listing_id=$1 AND revoked_at IS NULL',
     id,
   );
   await q(
-    "INSERT INTO moveon.edit_tokens(token_hash,listing_id,issued_by,expires_at) VALUES($1,$2,$3,now()+interval '168 hours')",
+    "INSERT INTO moveon.edit_tokens(token_hash,listing_id,issued_by,rates_only,expires_at) VALUES($1,$2,$3,$4,now()+interval '168 hours')",
     hash(token),
     id,
     admin,
+    ratesOnly,
   );
   return token;
 }
@@ -27,15 +28,19 @@ async function authorize(tx, id, token) {
   const {
     rows: [listing],
   } = await tx.query(
-    "SELECT reference,revision,owner_id,coalesce(respondent_id,owner_id) AS respondent FROM moveon.listings WHERE id=$1 AND status='more_info_required' FOR UPDATE",
+    "SELECT status,reference,revision,owner_id,coalesce(respondent_id,owner_id) AS respondent FROM moveon.listings WHERE id=$1 AND status IN ('more_info_required','approved','published','inactive') FOR UPDATE",
     [id],
   );
   ensure(listing, 410, invalid);
   const access = await tx.query(
-    'SELECT 1 FROM moveon.edit_tokens WHERE listing_id=$1 AND token_hash=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()',
+    'SELECT rates_only FROM moveon.edit_tokens WHERE listing_id=$1 AND token_hash=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()',
     [id, hash(token)],
   );
-  ensure(access.rows.length, 410, invalid);
+  ensure(
+    access.rows.length && access.rows[0].rates_only === (listing.status !== 'more_info_required'),
+    410,
+    invalid,
+  );
   return listing;
 }
 
@@ -119,6 +124,44 @@ export function ownerCorrections({ db, storage, challenge, cities }) {
     }
     return db.transaction(async (tx) => {
       const current = await authorize(tx, id, token);
+      if (current.status !== 'more_info_required') {
+        const { rows } = await tx.query('SELECT period,owner_paise FROM moveon.rates WHERE listing_id=$1', [
+          id,
+        ]);
+        const rates = Object.fromEntries(
+          rows.map((r) => [r.period, r.owner_paise == null ? 'quote' : Number(r.owner_paise)]),
+        );
+        if (action === 'open')
+          return { ratesOnly: true, reference: current.reference, revision: current.revision, rates };
+        ensure(
+          action === 'submit' && current.revision === revision,
+          409,
+          'This rate link has changed. Reload before submitting.',
+        );
+        only(data, ['rates']);
+        only(data.rates, Object.keys(rates));
+        ensure(
+          same(Object.keys(rates).sort(), Object.keys(data.rates).sort()),
+          422,
+          'Correct only the offered periods.',
+        );
+        for (const [period, value] of Object.entries(data.rates)) {
+          ensure(
+            (Number.isSafeInteger(value) && value >= 0) || (value === 'quote' && rates[period] === 'quote'),
+            422,
+            'Use a valid numeric rate.',
+          );
+        }
+        ensure(!same(rates, data.rates), 422, 'Change at least one rate.');
+        await updateRates(tx, id, rates, data.rates);
+        await tx.query('UPDATE moveon.listings SET revision=revision+1 WHERE id=$1', [id]);
+        await tx.query(
+          'UPDATE moveon.edit_tokens SET revoked_at=clock_timestamp() WHERE listing_id=$1 AND revoked_at IS NULL',
+          [id],
+        );
+        await tx.query('INSERT INTO moveon.notifications(listing_id) VALUES($1)', [id]);
+        return { reference: current.reference };
+      }
       if (action === 'photo') {
         ensure(isUuid(body.photo), 404);
         const {
@@ -146,12 +189,15 @@ export function ownerCorrections({ db, storage, challenge, cities }) {
       const active = await session(tx, bearer);
       validate(data, cities);
       ensure(
-        same(prior.rates, data.rates) &&
-          lockedTerms.every((k) => (prior.vehicle[k] ?? null) === (data.vehicle[k] ?? null)),
+        lockedTerms.every((k) => (prior.vehicle[k] ?? null) === (data.vehicle[k] ?? null)),
         422,
         'Pricing cannot be changed with an edit link.',
       );
       const changes = [];
+      if (!same(prior.rates, data.rates)) {
+        await updateRates(tx, id, prior.rates, data.rates);
+        changes.push('owner rates');
+      }
       for (const [group, columns] of [
         ['owner', ownerColumns],
         ['vehicle', vehicleColumns],
@@ -184,4 +230,34 @@ export function ownerCorrections({ db, storage, challenge, cities }) {
       return { reference: current.reference };
     });
   };
+}
+
+async function updateRates(tx, id, before, after) {
+  for (const period of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const old = before[period],
+      next = after[period];
+    if (old === next) continue;
+    const amount = Number.isSafeInteger(next) ? next : null;
+    if (next === undefined) {
+      const removed = await tx.query(
+        'DELETE FROM moveon.rates WHERE listing_id=$1 AND period=$2 AND customer_paise IS NULL AND commission_type IS NULL RETURNING period',
+        [id, period],
+      );
+      ensure(removed.rows.length, 422, 'Ask Moveon to remove a previously priced period.');
+    } else if (old === undefined) {
+      await tx.query(
+        'INSERT INTO moveon.rates(listing_id,period,owner_paise,quote_required,needs_recheck) VALUES($1,$2,$3,$4,true)',
+        [id, period, amount, next === 'quote'],
+      );
+    } else {
+      await tx.query(
+        'UPDATE moveon.rates SET owner_paise=$3,needs_recheck=true WHERE listing_id=$1 AND period=$2',
+        [id, period, amount],
+      );
+    }
+    await tx.query(
+      'INSERT INTO moveon.rate_changes(listing_id,period,old_paise,new_paise) VALUES($1,$2,$3,$4)',
+      [id, period, Number.isSafeInteger(old) ? old : null, amount],
+    );
+  }
 }

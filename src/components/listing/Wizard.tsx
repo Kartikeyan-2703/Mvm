@@ -168,7 +168,7 @@ export function Wizard({
   const props = { correcting: !!edit, answers, set, errors: attempt ? validation : {} };
   return (
     <div id="listing" tabIndex={-1}>
-      {reference ? (
+      {import.meta.env.DEV && reference ? (
         <div className="lv-success">
           <div className="lv-tick">✓</div>
           <span className="lv-kicker">Local development</span>
@@ -213,7 +213,7 @@ export function Wizard({
             <h2>{headings[step]}</h2>
             <p className="lv-notice" role="status">
               {edit
-                ? 'Rates and charges are locked. Your corrections will be reviewed before publication.'
+                ? 'You can correct your rental rates. Deposits, taxes and other charges are locked.'
                 : 'Local development · Use sample data only. Files and submissions are saved on this computer.'}
             </p>
             {step !== 4 && <p className="lv-muted">* Required fields</p>}

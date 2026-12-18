@@ -24,11 +24,29 @@ export interface Correction extends EditAccess {
   photos: StoredFile[];
   documents: StoredFile[];
 }
+export interface RateCorrection extends Pick<
+  Correction,
+  'reference' | 'id' | 'token' | 'rates' | 'revision'
+> {
+  ratesOnly: true;
+}
 export const listingService = {
   cities: () => loadCitiesForIndianState('TN', 'Tamil Nadu'),
-  async open(access: EditAccess): Promise<Correction> {
-    const result = await post<Correction>('corrections/' + access.id + '/open', { token: access.token });
+  async open(access: EditAccess): Promise<Correction | RateCorrection> {
+    const result = await post<Correction | RateCorrection>('corrections/' + access.id + '/open', {
+      token: access.token,
+    });
     return { ...result, ...access };
+  },
+  async correctRates(edit: RateCorrection, rates: RateCorrection['rates']) {
+    const turnstile = await challenge('submit_listing');
+    const reply = await post<{ reference: string }>('corrections/' + edit.id + '/submit', {
+      token: edit.token,
+      revision: edit.revision,
+      data: { rates },
+      turnstile,
+    });
+    if (reply.reference !== edit.reference) throw Error('Could not confirm the change. Contact Moveon.');
   },
   async photo({ id, token }: EditAccess, photo: string, signal: AbortSignal) {
     if (!localListing) throw Error(unavailable);

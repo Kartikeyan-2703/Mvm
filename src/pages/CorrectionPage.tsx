@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
-import { listingService, type Correction } from '../services/listingService';
+import { listingService, type Correction, type RateCorrection } from '../services/listingService';
+import { parsePaise } from '../../shared/listingValidation';
 import { Navbar } from '../components/Navbar';
 import { Wizard } from '../components/listing/Wizard';
 import type { Answers } from '../components/listing/model';
@@ -28,6 +29,7 @@ export function CorrectionPage() {
   return <PrivateForm key={id + hash} id={id} token={hash.slice(1)} />;
 }
 function PrivateForm({ id, token }: { id: string; token: string }) {
+  const [rateEdit, setRateEdit] = useState<RateCorrection>();
   const [draft, setDraft] = useState<{ edit: Correction; files: Attachment[] }>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -37,6 +39,10 @@ function PrivateForm({ id, token }: { id: string; token: string }) {
       if (!/^[a-f0-9-]{36}$/.test(id) || !/^([a-f0-9]{64})$/.test(token))
         throw Error('Incomplete private link. Ask Moveon for a new link.');
       const edit = await listingService.open({ id, token });
+      if ('ratesOnly' in edit) {
+        if (!controller.signal.aborted) setRateEdit(edit);
+        return;
+      }
       const files: Attachment[] = [];
       for (const kind of ['photos', 'documents'] as const) {
         for (const file of edit[kind]) {
@@ -83,6 +89,8 @@ function PrivateForm({ id, token }: { id: string; token: string }) {
                 Contact Moveon →
               </Link>
             </section>
+          ) : rateEdit ? (
+            <RateForm edit={rateEdit} />
           ) : !draft ? (
             <p role="status">Loading your private submission…</p>
           ) : (
@@ -103,5 +111,71 @@ function PrivateForm({ id, token }: { id: string; token: string }) {
         </div>
       </main>
     </>
+  );
+}
+
+function RateForm({ edit }: { edit: RateCorrection }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  if (saved)
+    return (
+      <p role="status">
+        Your corrected rates for {edit.reference} have been saved for review. This link is now closed.
+      </p>
+    );
+  return (
+    <form
+      className="bg-white rounded-xl p-6 max-w-lg mx-auto grid gap-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        const form = new FormData(e.currentTarget);
+        const rates = { ...edit.rates };
+        for (const period of Object.keys(rates)) {
+          const value = String(form.get(period)).trim();
+          if (!value && rates[period] === 'quote') continue;
+          const amount = parsePaise(value);
+          if (amount === null) {
+            setError('Check your ' + period + ' rate. Use rupees with up to two decimal places.');
+            return;
+          }
+          rates[period] = amount;
+        }
+        setBusy(true);
+        setError('');
+        try {
+          await listingService.correctRates(edit, rates);
+          setSaved(true);
+        } catch (err) {
+          setError((err as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h1 className="text-headline-md font-headline">Correct your owner rates</h1>
+      <p>
+        {edit.reference} · Enter amounts in rupees. Moveon will review changes before updating customer
+        prices.
+      </p>
+      {Object.entries(edit.rates).map(([k, v]) => (
+        <label key={k} className="font-bold capitalize">
+          {k} (₹)
+          <input
+            className="block w-full border-outline-variant rounded-lg mt-1"
+            name={k}
+            inputMode="decimal"
+            required={v !== 'quote'}
+            defaultValue={v === 'quote' ? '' : v / 100}
+            placeholder="Leave blank for quote"
+          />
+        </label>
+      ))}
+      {error && <p role="alert">{error}</p>}
+      <button disabled={busy} className="rounded-full py-3 bg-primary text-white">
+        {busy ? 'Saving…' : 'Submit corrected rates'}
+      </button>
+    </form>
   );
 }

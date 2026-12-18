@@ -1,3 +1,4 @@
+import { receive } from './enquiries.mjs';
 import { ownerCorrections } from './corrections.mjs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -62,6 +63,10 @@ export async function listen({ db, storage, challenge, auth }) {
     if (url === '/api/local-login' && method === 'POST') {
       limit(ip, url, 20);
       return auth.login(await json(req), res);
+    }
+    if (url === '/api/enquiries' && method === 'POST') {
+      limit(ip, url, 10);
+      return receive(db, challenge, headers['idempotency-key'], await json(req));
     }
     if (url.startsWith('/api/admin/') || url.startsWith('/api/vehicles')) return market(req, res);
     const correction = /^\/api\/corrections\/([^/]+)\/(open|photo|submit)$/.exec(url);

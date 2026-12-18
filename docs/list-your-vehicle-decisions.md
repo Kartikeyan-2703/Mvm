@@ -25,11 +25,11 @@ These rules supersede the earlier setup and sequencing instructions.
 - Keep database, storage, admin login and Turnstile behind small adapters so real services can replace them without rewriting features. Admin login begins in Phase 4. No admin API is available before then.
 - Refuse to start local adapters in production. Production must never display mock data or fake success.
 - Keep [pending setup](pending-setup.md) current with every real-service check outstanding. Phase 1 remains open until Neon verification passes.
-- Stop after each phase. Commit only after tests pass. Never commit environment files or credentials.
+- Continue across phases under the latest instruction. Commit only after tests pass. Never commit environment files or credentials.
 
 ## Release boundaries
 
-Phase 1 covers database migrations, status rules and validation. Phase 2 adds upload sessions, verification and submission. Phase 3 builds the six-step form. Phase 4 starts with Cognito before admin review, notifications, pricing, publishing and public data integration. Phase 5 covers private edit links, document deletion and abandoned uploads. Stop after each phase.
+Phase 1 covers database migrations, status rules and validation. Phase 2 adds upload sessions, verification and submission. Phase 3 builds the six-step form. Phase 4 starts with Cognito before admin review, notifications, pricing, publishing and public data integration. Phase 5 covers private edit links, document deletion and abandoned uploads.
 
 ## Open decisions
 
@@ -44,5 +44,12 @@ Phase 1 covers database migrations, status rules and validation. Phase 2 adds up
 ## Phase 5 local corrections
 
 - The request action issues a 256-bit secret displayed once. Store only its SHA-256 digest. Revocation follows replacement or resubmission. The seven-day lifetime is 168 hours.
-- The URL fragment carries the secret. Send it in a POST body. Keep request bodies and clipboard content private. Corrections bypass browser drafts and require fresh declarations. Rates and charges remain read-only. Correcting contact details creates a separate profile to protect other listings.
+- The URL fragment carries the secret. Send it in a POST body. Keep request bodies and clipboard content private. Corrections bypass browser drafts and require fresh declarations. Owners can correct their own rates. Deposits, other charges, commission and customer prices remain locked. Correcting contact details creates a separate profile to protect other listings.
 - Replaced files stay private. Document deletion includes prior versions and requires rejection or archival plus an attributed no-open-deal confirmation. The cleanup job handles expired unsubmitted sessions only.
+
+## Integrated local workflow
+
+- Owners can correct their rates on a more-information request. A separate rate-only link for approved, published or inactive listings permits corrections to existing periods. A changed rate requires admin review. The advertised price stays unchanged until pricing is saved.
+- The authenticated dashboard shows listing requests and customer enquiries. Contact, event and vehicle forms save enquiries only. No message, booking, payment or payout is generated. Enquiries use the same local-only restrictions as listings.
+- Identical normalized enquiries within five minutes reuse the existing reference. Each submission key is also checked for conflicting reuse. Follow-up status and notes are attributed to the signed-in admin.
+- Use Moveon Motors for the business and Moveon for short labels. Unverified phone and mail links are omitted. The policy and FAQ copy describes the test workflow and requires business review before launch.

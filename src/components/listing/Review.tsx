@@ -83,7 +83,7 @@ export function Review({
         <h3>Declarations</h3>
         <p>
           Read the{' '}
-          <a href="/list-vehicle#listing-policies" target="_blank" rel="noreferrer">
+          <a href="/policies#terms" target="_blank" rel="noreferrer">
             Terms & Conditions and Privacy Policy
           </a>{' '}
           before submitting.

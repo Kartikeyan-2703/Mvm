@@ -54,8 +54,8 @@ const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     title: 'LEGAL',
     items: [
-      { label: 'Privacy Policy' },
-      { label: 'Terms of Service' },
+      { label: 'Privacy Policy', to: '/policies#privacy' },
+      { label: 'Terms of Service', to: '/policies#terms' },
       { label: 'Refund & Cancellation' },
     ],
   },
