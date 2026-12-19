@@ -67,6 +67,18 @@ async function detail(q, id) {
     ).map((r) => r.target),
   };
 }
+function visibleDetail(d, p) {
+  if (!p.includes('finance') && !p.includes('pricing')) {
+    d.rates = [];
+    d.defaults = {};
+    d.history = d.history.filter((h) => !/(price|rate|commission)/i.test(h.action));
+  }
+  if (!p.includes('documents')) {
+    d.files = d.files.filter((f) => f.kind === 'photo');
+    d.hasDocuments = false;
+  }
+  return d;
+}
 async function price(q, id, offered, list) {
   ensure(Array.isArray(list) && list.length === offered.length, 422);
   for (const rate of offered) {
@@ -86,7 +98,7 @@ async function price(q, id, offered, list) {
       422,
     );
     const p = calculatePrice(Number(rate.owner_paise), item.type, item.commission, item.override);
-    ensure(p, 422, 'Enter a valid commission and price.');
+    ensure(p && p.final >= Number(rate.owner_paise), 422, 'Customer price must cover the owner rate.');
     await q(
       'UPDATE moveon.rates SET commission_type=$3,commission_value=$4,customer_paise=$5,quote_required=false,needs_recheck=false WHERE listing_id=$1 AND period=$2',
       id,
@@ -393,13 +405,11 @@ export function marketplace({ db, storage, auth, json }) {
           ? 'documents'
           : 'vehicles';
       ensure(p.includes(permission), 403, 'Permission denied.');
+      if (path === 'notifications' && get && !p.includes('notifications')) return [];
+      if (path.startsWith('read/')) ensure(p.includes('notifications'), 403);
       if (permission === 'documents') ensure(p.includes('vehicles'), 403);
       if (path.startsWith('requests/'))
-        ensure(
-          p.includes('finance') && p.includes('owners'),
-          403,
-          'Vehicle review requires owner and finance access.',
-        );
+        ensure(p.includes('owners'), 403, 'Vehicle review requires owner access.');
     }
     if (path === 'enquiries' && get) return inbox(db, admin);
     if (/^enquiries\/[a-f0-9-]{36}$/.test(path) && (get || method === 'POST'))
@@ -468,12 +478,16 @@ export function marketplace({ db, storage, auth, json }) {
         return { ...(await answers(tx, key, l)), revision: l.revision };
       });
     }
-    if (kind === 'requests' && get) return db.transaction((tx) => detail(query(tx), key));
+    if (kind === 'requests' && get)
+      return visibleDetail(await db.transaction((tx) => detail(query(tx), key)), p);
     if (kind === 'requests' && method === 'POST') {
       const body = await json(req);
       if (['specifications', 'delete_documents', 'recheck'].includes(body.action))
         ensure(p.includes('documents'), 403);
-      return change(db, storage, key, admin, body);
+      if (['approved', 'published'].includes(body.action)) ensure(p.includes('approve'), 403);
+      if (['price', 'specifications', 'rate_link'].includes(body.action)) ensure(p.includes('pricing'), 403);
+      if (body.action === 'delete_documents') ensure(p.includes('deleteDocuments'), 403);
+      return visibleDetail(await change(db, storage, key, admin, body), p);
     }
     ensure(false, 404);
   };

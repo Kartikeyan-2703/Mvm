@@ -18,9 +18,9 @@ The local server applies the migrations and persists records and uploads between
 
 ## Operating assumptions
 
-The supplied brief ends without a separate table of final business decisions. Open enquiries include new, contacted, following up and quoted records. Review the rental calculations before live use, including the 30-day month default and rounding up partial periods. Settings can tighten file and edit-link limits within the existing safety caps. Financial entries record transactions handled outside the app. Dashboard queries use the local dataset and need volume testing before rollout.
+[Section 21](moveon-admin-dashboard-requirements.md#L544) defines the current provisional defaults. [The verification report](admin-verification.md) lists remaining UI and policy gaps. Earlier follow-ups and quotes retain their original status until classified. Review the rental calculations before live use, including the 30-day month default and rounding up partial periods. Settings can tighten file and edit-link limits within the existing safety caps. Financial entries record transactions handled outside the app. Dashboard queries use the local dataset and need volume testing before rollout.
 
-## Files changed
+## Files changed in the initial implementation
 
 - `backend/admin-auth.mjs`
 - `backend/api.mjs`

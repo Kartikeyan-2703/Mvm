@@ -40,3 +40,11 @@ Everything below is pending. Continue local work without accounts or keys. Produ
 - [ ] Test Cognito identity mapping, immediate permission revocation, private evidence access and audit logs in staging.
 - [ ] Verify scheduled reminder checks, real email delivery, retry and recipient permissions. Local email is recorded as Not sent.
 - [ ] Confirm rental periods, rounding, commission defaults, cancellation calculations and handover rules with Moveon before live use.
+
+## Dashboard verification on Neon
+
+- [ ] Verify migrations on Neon using `npm --prefix backend run test:neon` against a fresh development branch. The existing schema tests roll back.
+- [ ] Verify concurrent confirmation with `npm --prefix backend run test:neon:concurrency`. Set NEON_DEV_DATABASE_URL in backend/.env.local to the direct URL of an empty, disposable Neon branch. This test refuses an existing moveon schema. It commits migrations and synthetic data so independent connections can see them. Discard the branch afterward. Do not use a shared or production database.
+- [ ] Require distinct PostgreSQL backend IDs, both sessions blocked concurrently at the listing lock, one confirmation, one availability conflict and two reserved days belonging only to the winner. PGlite cannot supply this evidence.
+
+See [the local audit](admin-verification.md) for the individual UI checks, split permissions and business decisions.

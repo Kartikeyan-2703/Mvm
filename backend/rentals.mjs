@@ -66,33 +66,39 @@ export function totals(row, entries) {
   const collected = sum('advance', 'balance', 'additional');
   const paid = collected - sum('refund'),
     held = sum('deposit') - sum('deduction', 'deposit_refund');
-  let owner = row.status === 'cancelled' ? d.ownerFee : d.owner;
-  let fee = 0;
+  let agreedOwner = row.status === 'cancelled' ? d.ownerFee : d.owner;
+  let ownerExtras = 0,
+    fee = 0,
+    charges = 0,
+    direct = 0;
   for (const { data: e } of valid) {
-    if (e.kind === 'discount') owner -= e.ownerShare;
-    if (e.kind === 'commission') owner -= e.amount;
-    if (e.kind === 'owner_adjustment') owner += e.amount;
+    const payer = e.payer?.trim().toLowerCase();
+    if (
+      ['advance', 'balance', 'additional'].includes(e.kind) &&
+      e.recipient?.trim().toLowerCase() === 'owner'
+    )
+      direct += e.amount;
+    if (e.kind === 'refund' && payer === 'owner') direct -= e.amount;
+    if (e.kind === 'discount') agreedOwner -= e.ownerShare;
+    if (e.kind === 'commission') agreedOwner -= e.amount;
+    if (e.kind === 'owner_adjustment') agreedOwner += e.amount;
+    if (e.kind === 'charge') {
+      if (payer === 'owner') ownerExtras -= e.amount;
+      else if (!['moveon', 'third party'].includes(payer)) charges += e.amount;
+    }
     if (e.kind === 'charge' || e.kind === 'deduction') {
-      if (e.beneficiary === 'owner') owner += e.amount;
+      if (e.beneficiary === 'owner') ownerExtras += e.amount;
       if (e.beneficiary === 'moveon') fee += e.amount;
     }
   }
-  const charges = sum('charge'),
-    discount = sum('discount'),
-    tax = row.status === 'cancelled' ? 0 : d.tax;
+  const discount = sum('discount');
+  const tax = row.status === 'cancelled' ? 0 : d.tax;
   const due = rent + charges + tax - discount;
-  const commission =
-    rent -
-    discount -
-    owner +
-    valid.reduce(
-      (n, { data: e }) =>
-        n + (['charge', 'deduction'].includes(e.kind) && e.beneficiary === 'owner' ? e.amount : 0),
-      0,
-    );
+  const owner = agreedOwner + ownerExtras;
+  const commission = rent - discount - agreedOwner;
   const payout = sum('payout');
   const balance = due - paid;
-  const payable = owner - payout;
+  const payable = owner - payout - direct;
   const depositDue = row.status === 'cancelled' ? 0 : Math.max(0, d.deposit - sum('deposit'));
   return {
     rent,
@@ -145,6 +151,12 @@ export async function safeRemoval(q, id, documents) {
       ensure(
         ['completed', 'cancelled'].includes(r.status) &&
           !r.data.dispute &&
+          !(
+            await q(
+              "SELECT 1 FROM moveon.operations WHERE booking_id=$1 AND data->>'kind'='payout' AND status IN ('pending','processing','on_hold')",
+              r.id,
+            )
+          ).length &&
           !t.held &&
           !t.payable &&
           !t.balance,
@@ -156,7 +168,7 @@ export async function safeRemoval(q, id, documents) {
 }
 async function reserve(q, r, expires = null) {
   const { start, end } = r.data;
-  await q('SELECT id FROM moveon.listings WHERE id=$1 FOR UPDATE', r.listing_id);
+  await q('SELECT id FROM moveon.listings WHERE id=$1 FOR NO KEY UPDATE', r.listing_id);
   await q('DELETE FROM moveon.reserved_days WHERE operation=$1 OR expires<=now()', r.id);
   const [conflict] = await q(
     "SELECT reference FROM moveon.operations o WHERE listing_id=$1 AND id<>$2 AND ((status='active' AND data->>'end'<$3) OR EXISTS(SELECT 1 FROM moveon.reserved_days WHERE operation=o.id AND day BETWEEN $4 AND $5)) LIMIT 1",
@@ -210,7 +222,7 @@ export async function rental(q, b, admin, config, finance) {
       b.kind === 'hold'
         ? b.expires
           ? Date.parse(b.expires + '+05:30')
-          : Date.now() + Number(config.holdMinutes) * 60000
+          : Date.now() + Number(config.holdMinutes || 1440) * 60000
         : null;
     ensure(expiry === null || expiry > Date.now(), 422, 'Enter a future hold expiry.');
     const r = await create(
@@ -232,11 +244,23 @@ export async function rental(q, b, admin, config, finance) {
     return r;
   }
   if (action === 'create') {
+    let source;
+    if (b.enquiry_id) {
+      [source] = await q('SELECT * FROM moveon.enquiries WHERE id=$1 FOR UPDATE', b.enquiry_id);
+      ensure(source, 404);
+      b = {
+        ...b,
+        listing_id: b.listing_id || source.listing_id,
+        period: b.period || source.details.period,
+        start: b.start || source.details.start,
+        end: b.end || source.details.end,
+      };
+    }
     const [l] = await q("SELECT * FROM moveon.listings WHERE id=$1 AND status='published'", b.listing_id);
     ensure(l, 422, 'Select a published vehicle.');
     let customer = b.customer_id;
     if (b.enquiry_id) {
-      const [e] = await q('SELECT * FROM moveon.enquiries WHERE id=$1 FOR UPDATE', b.enquiry_id);
+      const e = source;
       revision(e, b);
       ensure(
         !['converted', 'cancelled', 'closed'].includes(e.status) && (!e.listing_id || e.listing_id === l.id),
@@ -260,6 +284,12 @@ export async function rental(q, b, admin, config, finance) {
     const [c] = await q('SELECT * FROM moveon.customers WHERE id=$1', customer);
     ensure(c && c.account !== 'inactive', 422, 'Check customer status.');
     ensure(c.account !== 'restricted' || b.confirm, 409, 'Restricted customer. Confirm before continuing.');
+    if (b.assigned)
+      ensure(
+        (await q('SELECT 1 FROM moveon.staff WHERE id=$1 AND active', b.assigned)).length,
+        422,
+        'Select an active admin.',
+      );
     ensure(['daily', 'weekly', 'monthly', 'event'].includes(b.period), 422, 'Select the rental type.');
     return create(
       q,
@@ -313,6 +343,8 @@ export async function rental(q, b, admin, config, finance) {
       Object.assign(d, range, { terms: b.terms ?? d.terms });
     } else ensure(status === 'pending', 409);
     if (action === 'confirm') {
+      // Serialize before reading the rate. Upgrading two shared listing locks can deadlock.
+      await q('SELECT id FROM moveon.listings WHERE id=$1 FOR NO KEY UPDATE', r.listing_id);
       const [rate] = await q(
         "SELECT r.*,l.min_duration,l.min_unit,l.max_duration,l.max_unit,l.available_from::text FROM moveon.rates r JOIN moveon.listings l ON l.id=r.listing_id WHERE r.listing_id=$1 AND r.period=$2 AND l.status='published' AND NOT r.needs_recheck AND l.owner_id=$3 FOR SHARE",
         r.listing_id,
@@ -406,8 +438,8 @@ export async function rental(q, b, admin, config, finance) {
     d[action] = { time: time.toISOString(), notes: required(b.notes), admin };
     status = hand ? 'active' : 'completed';
     if (!hand) {
-      d.completed = today();
-      d.early = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(time) < d.end;
+      d.completed = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(time);
+      d.early = d.completed < d.end;
       d.refundDue = b.refundDue
         ? date(b.refundDue)
         : config.refundDays
@@ -446,6 +478,10 @@ export async function movement(q, b, admin, superAdmin) {
   ensure(r.status !== 'pending', 409, 'Confirm the booking first.');
   const entries = await q('SELECT * FROM moveon.operations WHERE booking_id=$1', r.id);
   const t = totals(r, entries);
+  const reservedPayouts = entries.filter(
+    (e) => e.data.kind === 'payout' && ['pending', 'processing', 'on_hold'].includes(e.status),
+  );
+  const committed = reservedPayouts.reduce((sum, e) => sum + e.data.amount, 0);
   if (b.action === 'settle') {
     const old = entries.find((e) => e.id === b.entry);
     ensure(
@@ -462,8 +498,13 @@ export async function movement(q, b, admin, superAdmin) {
       422,
       'Choose a new status.',
     );
-    if (payout && b.status === 'paid')
-      ensure(t.eligible && old.data.amount <= t.payable, 409, 'Payout not eligible.');
+    if (payout && b.status !== 'failed')
+      ensure(
+        t.eligible &&
+          old.data.amount + committed - (reservedPayouts.includes(old) ? old.data.amount : 0) <= t.payable,
+        409,
+        'Payout not eligible.',
+      );
     if (b.status === 'received')
       ensure(
         b.confirm || old.data.amount <= (old.data.kind === 'deposit' ? t.depositDue : t.balance),
@@ -473,6 +514,15 @@ export async function movement(q, b, admin, superAdmin) {
     const posted = date(b.date);
     ensure(posted <= today(), 422);
     const result = await save(q, old, b.status, { ...old.data, reason: b.reason, admin, date: posted });
+    const remaining = totals(
+      r,
+      entries.map((e) => (e === old ? result : e)),
+    ).payable;
+    ensure(
+      remaining >= committed - (reservedPayouts.includes(old) ? old.data.amount : 0),
+      409,
+      'Insufficient owner balance.',
+    );
     await evidence(q, result, { ...b, action: 'proof' }, admin);
     await save(q, r, r.status, r.data);
     return result;
@@ -533,7 +583,11 @@ export async function movement(q, b, admin, superAdmin) {
       payer: required(b.payer),
       recipient: required(b.recipient),
     });
-    ensure(!/\d{5}/.test(data.method), 422, 'Do not enter bank account numbers.');
+    ensure(
+      [data.method, data.payer, data.recipient, b.holder || ''].every((v) => !/(?:\d[ -]*){5}/.test(v)),
+      422,
+      'Do not enter bank account numbers.',
+    );
     if (payment && status === 'received')
       ensure(
         n <= (kind === 'deposit' ? t.depositDue : t.balance) || b.confirm,
@@ -544,7 +598,7 @@ export async function movement(q, b, admin, superAdmin) {
   }
   if (payout)
     ensure(
-      t.eligible && n <= t.payable,
+      t.eligible && n + committed <= t.payable,
       409,
       'Payout requires a completed, fully paid, undisputed booking with sufficient owner balance.',
     );
@@ -559,7 +613,7 @@ export async function movement(q, b, admin, superAdmin) {
   if (data.transaction)
     ensure(
       !entries.some(
-        (e) => e.data.transaction?.toLowerCase() === data.transaction.toLowerCase() && e.status === status,
+        (e) => e.data.transaction?.toLowerCase() === data.transaction.toLowerCase() && e.status !== 'failed',
       ),
       409,
       'Reference already recorded.',
@@ -585,7 +639,7 @@ export async function movement(q, b, admin, superAdmin) {
       'Negative commission requires Super Admin confirmation and a reason.',
     );
   ensure(
-    after.held >= 0 && after.payable >= 0 && after.due >= 0,
+    after.held >= 0 && after.payable >= committed && after.due >= 0,
     422,
     'Adjustment exceeds the remaining amount.',
   );

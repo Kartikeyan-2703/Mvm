@@ -69,7 +69,7 @@ export async function listen({ db, storage, challenge, auth }) {
     }
     if (url === '/api/enquiries' && method === 'POST') {
       limit(ip, url, 10);
-      return receive(db, challenge, headers['idempotency-key'], await json(req));
+      return receive(db, challenge, headers['idempotency-key'], await json(req), cities);
     }
     if (url === '/api/admin/submit-draft' && method === 'POST') {
       const { admin } = auth.authenticate(req);

@@ -2,7 +2,7 @@ import { enquiry, enquiryStates } from '../shared/enquiries.ts';
 import { ensure } from './errors.mjs';
 import { hash, isUuid } from './uploads.mjs';
 
-export async function receive(db, challenge, key, body) {
+export async function receive(db, challenge, key, body, cities) {
   ensure(body && typeof body === 'object' && !Array.isArray(body), 400, 'Invalid request.');
   ensure(isUuid(key), 400, 'Invalid submission key.');
   const result = enquiry(body.data);
@@ -17,6 +17,7 @@ export async function receive(db, challenge, key, body) {
         "SELECT status FROM moveon.operations WHERE section='locations' AND lower(data->>'name')=lower($1)",
         [data.city],
       );
+      ensure(managed || cities.has(data.city.toLowerCase()), 422, 'Choose a supported city.');
       ensure(!managed || managed.status === 'active', 422, 'Select an active city.');
     }
     await tx.query('SELECT pg_advisory_xact_lock(4512,hashtext($1))', [key]);
@@ -81,6 +82,7 @@ export async function inbox(db, admin, id, body) {
         409,
         'Use the enquiry workflow to reopen.',
       );
+      if (['closed', 'cancelled'].includes(body.status)) ensure(body.note.trim(), 422, 'Enter a reason.');
       ensure(item.status !== body.status || body.note.trim(), 422, 'Change the status or enter a note.');
       await tx.query(
         'INSERT INTO moveon.enquiry_history(enquiry_id,admin_id,status,note) VALUES($1,$2,$3,$4)',

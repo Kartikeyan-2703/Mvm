@@ -20,6 +20,11 @@ const sections = [
   'settings',
   'documents',
   'export',
+  'approve',
+  'pricing',
+  'deleteDocuments',
+  'recordFinance',
+  'manageStaff',
 ];
 export async function rights(q, admin) {
   const [s] = await q('SELECT active,super,permissions FROM moveon.staff WHERE id=$1', admin);
@@ -64,7 +69,21 @@ async function mutate(q, section, b, p, admin) {
       'Check the username. You cannot edit your own access.',
     );
     await q('SELECT pg_advisory_xact_lock(7061)');
-    const permissions = sections.filter((x) => b[x] === true);
+    const defaults = ['vehicles', 'enquiries', 'owners', 'customers', 'bookings', 'calendar', 'approve'];
+    const permissions =
+      !b.id && !sections.some((k) => Object.hasOwn(b, k)) ? defaults : sections.filter((x) => b[x] === true);
+    if (!p.includes('staff')) {
+      ensure(!b.super && permissions.every((k) => k !== 'manageStaff' && p.includes(k)), 403);
+      if (b.id) {
+        const [targetUser] = await q('SELECT super,permissions FROM moveon.staff WHERE id=$1', id);
+        ensure(
+          targetUser &&
+            !targetUser.super &&
+            targetUser.permissions.every((k) => k !== 'manageStaff' && p.includes(k)),
+          403,
+        );
+      }
+    }
     if (!b.id) {
       const code = randomBytes(20).toString('hex');
       await q(
@@ -115,15 +134,24 @@ async function mutate(q, section, b, p, admin) {
         : !['block', 'release'].includes(b.action),
       403,
     );
+    if (['confirm', 'edit', 'cancel'].includes(b.action)) allowed(p, 'finance');
     if (b.enquiry_id) allowed(p, 'enquiries');
-    if (b.action === 'create' && b.tax) allowed(p, 'finance');
+    if (b.action === 'create' && b.customer_id) allowed(p, 'customers');
+    if (
+      (b.action === 'create' && Number(b.tax || 0) !== 0) ||
+      (b.action === 'cancel' && (Number(b.fee || 0) || Number(b.ownerFee || 0)))
+    ) {
+      allowed(p, 'finance');
+      allowed(p, 'recordFinance');
+    }
     return rental(q, b, admin, config, p.includes('finance'));
   }
   if (section === 'enquiries') {
     const [e] = await q('SELECT * FROM moveon.enquiries WHERE id=$1 FOR UPDATE', b.id);
     revision(e, b);
     ensure(e.status !== 'converted' && b.status !== 'converted', 409, 'Already converted.');
-    if (['closed', 'cancelled'].includes(e.status) || b.status === 'cancelled') required(b.reason);
+    if (['closed', 'cancelled'].includes(e.status) || ['closed', 'cancelled'].includes(b.status))
+      required(b.reason);
     if (b.assigned)
       ensure((await q('SELECT 1 FROM moveon.staff WHERE active AND id=$1', b.assigned)).length, 422);
     await q(
@@ -155,10 +183,10 @@ async function mutate(q, section, b, p, admin) {
   }
   if (section === 'owners' || section === 'customers') {
     const owner = section === 'owners';
+    if (b.account !== 'active' || b.verification === 'rejected') required(b.reason);
     if (b.id) {
       const [old] = await q('SELECT * FROM moveon.' + section + ' WHERE id=$1 FOR UPDATE', b.id);
       revision(old, b);
-      if (b.account !== 'active' || b.verification === 'rejected') required(b.reason);
       if (owner && b.account !== 'active' && !b.confirm) {
         const [affected] = await q(
           "SELECT (SELECT count(*) FROM moveon.listings WHERE owner_id=$1 AND status='published') AS live,(SELECT count(*) FROM moveon.operations WHERE owner_id=$1 AND status IN ('confirmed','active')) AS rentals",
@@ -247,6 +275,14 @@ async function mutate(q, section, b, p, admin) {
     data[k] = v.trim();
   }
   if (section === 'settings') {
+    for (const name of ['signed', 'paid'])
+      ensure(!data[name] || ['yes', 'no'].includes(data[name]), 422, 'Choose yes or no.');
+    for (const name of ['daily', 'weekly', 'monthly', 'event'])
+      ensure(
+        !data[name] || ['percent', 'fixed'].includes(data[name + 'Rule']),
+        422,
+        'Choose a commission type.',
+      );
     b.status = 'active';
     data.name = 'Marketplace';
     for (const k of [
@@ -277,8 +313,9 @@ async function mutate(q, section, b, p, admin) {
       'Edit links may last 1 to 7 days.',
     );
     ensure(
-      (+data.fileMB || 10) >= 1 &&
-        +(data.minPhotos || 3) >= 1 &&
+      +(data.fileMB || 10) >= 1 &&
+        +(data.holdMinutes || 1440) >= 1 &&
+        +(data.minPhotos || 3) >= 3 &&
         +data.advancePercent <= 100 &&
         +(data.minPhotos || 3) <= +(data.maxPhotos || 15) &&
         +(data.maxPhotos || 15) <= 15 &&
@@ -289,7 +326,21 @@ async function mutate(q, section, b, p, admin) {
   } else required(data.name);
   let status = section === 'drafts' || section === 'content' ? 'draft' : b.status;
   ensure(['active', 'inactive', 'draft'].includes(status), 422);
-  if (section === 'locations') required(data.state);
+  if (section === 'locations') {
+    required(data.state);
+    ensure(['yes', 'no'].includes(data.accepts), 422, 'Choose whether to accept listings.');
+    if (status === 'inactive' && !b.confirm) {
+      const [affected] = await q(
+        "SELECT (SELECT count(*) FROM moveon.listings WHERE lower(city)=lower($1)) AS vehicles,(SELECT count(*) FROM moveon.operations WHERE section='bookings' AND lower(data->>'city')=lower($1)) AS bookings",
+        data.name,
+      );
+      ensure(
+        !Number(affected.vehicles) && !Number(affected.bookings),
+        409,
+        affected.vehicles + ' listings and ' + affected.bookings + ' bookings remain. Confirm to continue.',
+      );
+    }
+  }
   if (section === 'content') {
     ensure(
       ['Homepage', 'How It Works', 'FAQ', 'Contact', 'Terms & Conditions', 'Privacy Policy'].includes(
@@ -299,6 +350,22 @@ async function mutate(q, section, b, p, admin) {
     );
     if (!data.effective) data.effective = today();
   }
+  if (section === 'options')
+    ensure(
+      [
+        'category',
+        'cooking',
+        'storage',
+        'preparation and serving',
+        'cleaning and safety',
+        'electrical',
+        'water and sanitation',
+      ].includes(data.group) &&
+        ['yes', 'no'].includes(data.visible) &&
+        /^\d{1,6}$/.test(data.position),
+      422,
+      'Check group, visibility and order.',
+    );
   if (section === 'options')
     ensure(
       /^[a-z][a-z0-9_]{1,59}$/.test(data.name),
@@ -318,7 +385,22 @@ async function mutate(q, section, b, p, admin) {
       b.id,
     );
     revision(old, b);
-    if (section === 'locations' && status === 'inactive' && !b.confirm) {
+    if (
+      section === 'options' &&
+      (old.data.name !== data.name || (old.data.group === 'category') !== (data.group === 'category'))
+    ) {
+      ensure(
+        !(
+          await q(
+            'SELECT 1 FROM moveon.listings WHERE category=$1 OR $1=ANY(equipment) LIMIT 1',
+            old.data.name,
+          )
+        ).length,
+        409,
+        'Deactivate this option instead. Existing vehicles still use it.',
+      );
+    }
+    if (section === 'locations' && old.data.name !== data.name && !b.confirm) {
       const [affected] = await q(
         "SELECT (SELECT count(*) FROM moveon.listings WHERE city=$1) AS vehicles,(SELECT count(*) FROM moveon.operations WHERE section='bookings' AND data->>'city'=$1) AS bookings",
         old.data.name,
@@ -396,6 +478,8 @@ async function bookings(q, finance) {
           return: returned,
           dispute,
           days,
+          completed: r.data.completed,
+          cancelled: r.data.cancelled,
         },
       }),
       labels: t.labels.filter((l) => !l.includes('Payment') && !l.includes('Advance')),
@@ -405,7 +489,7 @@ async function bookings(q, finance) {
 async function notices(q, p, admin) {
   const config = await settings(q);
   for (const r of await bookings(q, true)) {
-    const soon = add(today(), Number(config.reminderDays || 0));
+    const soon = add(today(), Number(config.reminderDays || 7));
     const reminders = [
       ...r.labels.filter((l) => l.includes('Overdue')),
       r.balance > 0 && r.dueDate && r.dueDate <= soon && 'Payment due',
@@ -416,7 +500,17 @@ async function notices(q, p, admin) {
     ];
     for (const action of reminders.filter(Boolean)) {
       const section = /Payment|Deposit|Payout/.test(action) ? 'finance' : 'bookings';
-      const key = r.id + action + r.start + r.end;
+      const key = JSON.stringify([
+        r.id,
+        action,
+        action.startsWith('Payment')
+          ? r.dueDate
+          : action.startsWith('Deposit')
+            ? r.refundDue
+            : action.startsWith('Handover')
+              ? r.start
+              : r.end,
+      ]);
       if (
         (await q('INSERT INTO moveon.reminders VALUES($1) ON CONFLICT DO NOTHING RETURNING key', key)).length
       )
@@ -486,12 +580,10 @@ async function records(q, section, p, admin) {
       );
       return [
         ...blocks,
-        ...rentals
-          .concat(tentative)
-          .map((e) => ({
-            ...e,
-            end: e.status === 'active' && e.end_date < today() ? '9999-12-31' : e.end_date,
-          })),
+        ...rentals.concat(tentative).map((e) => ({
+          ...e,
+          end: e.status === 'active' && e.end_date < today() ? '9999-12-31' : e.end_date,
+        })),
       ];
     }
     default:
@@ -573,16 +665,47 @@ async function reports(q, p, f) {
   if (p.includes('enquiries')) {
     const rows = await records(q, 'enquiries', p);
     by('Enquiries', rows);
+    by(
+      'New enquiries',
+      rows.filter((r) => r.status === 'new'),
+    );
+    by(
+      'Awaiting owner response',
+      rows.filter((r) => r.status === 'awaiting_owner_response'),
+    );
     groups('Enquiries', rows, ['source', 'city', 'status']);
     by(
       'Converted enquiries',
       rows.filter((e) => e.status === 'converted'),
     );
   }
-  if (p.includes('owners')) by('Owner registrations', await records(q, 'owners', p));
+  for (const key of ['owners', 'customers'])
+    if (p.includes(key)) {
+      const people = await records(q, key, p);
+      if (key === 'owners') by('Owner registrations', people);
+      by(
+        'Total ' + key,
+        people.filter((r) => r.account !== 'inactive').map((r) => ({ ...r, section: key })),
+      );
+    }
   if (p.includes('vehicles')) {
     const fleet = await records(q, 'fleet', p);
-    by('Vehicles', fleet);
+    by(
+      'Total vehicles',
+      fleet.filter((r) => r.status !== 'archived'),
+    );
+    by(
+      'Published vehicles',
+      fleet.filter((r) => r.status === 'published'),
+    );
+    by(
+      'Pending approvals',
+      fleet.filter((r) => ['submitted', 'under_review'].includes(r.status)),
+    );
+    by(
+      'Needing correction',
+      fleet.filter((r) => r.status === 'more_info_required'),
+    );
     groups('Vehicles', fleet, ['category', 'city', 'status']);
     by(
       'Approved vehicles',
@@ -594,6 +717,10 @@ async function reports(q, p, f) {
     const done = rows.filter((r) => r.status === 'completed');
     if (p.includes('bookings')) {
       by('Bookings', rows);
+      by(
+        'Confirmed bookings',
+        rows.filter((r) => r.status === 'confirmed'),
+      );
       groups('Bookings', rows, ['start', 'city', 'title', 'period', 'status']);
       groups(
         'Days',
@@ -608,9 +735,15 @@ async function reports(q, p, f) {
         '',
         'cancelled',
       );
+      const horizon = add(today(), Number((await settings(q)).reminderDays || 7));
+      const upcoming = (day) => day >= today() && day <= horizon;
       by(
         'Upcoming handovers',
-        rows.filter((r) => r.status === 'confirmed'),
+        rows.filter((r) => r.status === 'confirmed' && upcoming(r.start)),
+      );
+      by(
+        'Upcoming returns',
+        rows.filter((r) => r.status === 'active' && upcoming(r.end)),
       );
       by(
         'Active rentals',
@@ -635,7 +768,12 @@ async function reports(q, p, f) {
       );
     }
     if (financial) {
-      by('Rental value', done, 'rent', 'completed');
+      by(
+        'Rental value',
+        rows.filter((r) => ['confirmed', 'active', 'completed'].includes(r.status)),
+        'rent',
+        'start',
+      );
       by('Commission earned', done, 'commission', 'completed');
       groups(
         'Earned commission',
@@ -666,6 +804,11 @@ async function reports(q, p, f) {
       );
       const entries = await records(q, 'finance', p);
       const valid = entries.filter((r) => !entries.some((e) => e.kind === 'reversal' && e.original === r.id));
+      by(
+        'Pending payout records',
+        entries.filter((e) => e.kind === 'payout' && ['pending', 'processing', 'on_hold'].includes(e.status)),
+        'amount',
+      );
       by(
         'Payments collected',
         valid.filter((r) => r.status === 'received' && r.kind !== 'deposit'),
@@ -716,7 +859,8 @@ export async function operations(db, auth, user, section, b, f, res) {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       return Buffer.from(e.bytes);
     }
-    allowed(p, target(section));
+    if (section !== 'staff' || !p.includes('manageStaff')) allowed(p, target(section));
+    if (section === 'finance' && b) allowed(p, 'recordFinance');
     if (section === 'drafts') for (const k of ['finance', 'owners', 'documents']) allowed(p, k);
     if (b) {
       ensure(isUuid(b.key), 422, 'Retry with a valid key.');
@@ -778,7 +922,7 @@ export async function operations(db, auth, user, section, b, f, res) {
       );
       if (['bookings', 'enquiries'].includes(section))
         choices.assigned = await q('SELECT id,id label FROM moveon.staff WHERE active');
-      if (section === 'bookings')
+      if (section === 'bookings' && p.includes('customers'))
         choices.customer_id = await q(
           "SELECT id,reference||' · '||name||' · '||account AS label FROM moveon.customers",
         );
