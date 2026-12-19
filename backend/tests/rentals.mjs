@@ -740,5 +740,86 @@ export async function exercise(t, api, id, enquiry, photo, origin) {
     await post('calendar',{...oldHold,kind:'owner'},409);
     assert.ok((await api('vehicles')).find(v=>v.id===id).unavailable);
 
+    // Decision 4: Secondary Admin without finance can create, edit dates, confirm at customer price, and cancel without money/fee
+    const opsOnly = await post('staff', { name: 'opsonly', bookings: true, owners: true, vehicles: true, customers: true, enquiries: true });
+    const opsLogin = await fetch(origin + '/api/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'opsonly', password: opsOnly.code }),
+    });
+    const opsCookie = opsLogin.headers.get('set-cookie').split(';')[0];
+    const opsCall = async (p, body, status = 200) => {
+      const r = await fetch(origin + '/api/admin/ops/' + p, {
+        method: body ? 'POST' : 'GET',
+        headers: { cookie: opsCookie, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify({ key: crypto.randomUUID(), ...body }) : undefined,
+      });
+      const json = await r.json();
+      assert.equal(r.status, status, p + ' ' + JSON.stringify(json));
+      return json;
+    };
+    const { rows: [leadWithOwner] } = await opsCall('enquiries?source=vehicle');
+    assert.ok(leadWithOwner.owner_mobile);
+    const secBkg = await opsCall('bookings', {
+      action: 'create',
+      listing_id: id,
+      name: 'Sec Ops',
+      phone: '+919000000044',
+      period: 'daily',
+      start: '2099-10-01',
+      end: '2099-10-01',
+    });
+    await opsCall('bookings', { id: secBkg.id, revision: 1, action: 'confirm', advance: '500' }, 403);
+    await opsCall('bookings', { id: secBkg.id, revision: 1, action: 'confirm' });
+    const secDetail = (await opsCall('bookings?id=' + secBkg.id)).rows[0];
+    assert.equal(secDetail.rent, 228000);
+    assert.equal(secDetail.deposit > 0, true);
+    for (const forbidden of ['owner', 'unitOwner', 'commission', 'rule', 'payable', 'payout'])
+      assert.equal(forbidden in secDetail, false, 'Must not expose ' + forbidden);
+    await opsCall('bookings', { id: secBkg.id, revision: 2, action: 'edit', start: '2099-10-01', end: '2099-10-02', reason: 'One more day' });
+    assert.equal((await opsCall('bookings?id=' + secBkg.id)).rows[0].rent, 456000);
+    await opsCall('bookings', { id: secBkg.id, revision: 3, action: 'cancel', reason: 'No fee test', cancellation: 'None', fee: '50' }, 403);
+    await opsCall('bookings', { id: secBkg.id, revision: 3, action: 'cancel', reason: 'Free cancel', cancellation: 'None' });
+
+    // Confirm Secondary Admin cannot cancel once any payment entry is recorded
+    const paidSec = await post('bookings', {
+      action: 'create',
+      listing_id: id,
+      name: 'Sec Paid',
+      phone: '+919000000045',
+      period: 'daily',
+      start: '2099-10-05',
+      end: '2099-10-05',
+    });
+    await post('bookings', { id: paidSec.id, revision: 1, action: 'confirm' });
+    const adv = await post('finance', {
+      id: paidSec.id,
+      revision: 2,
+      kind: 'advance',
+      amount: '500',
+      status: 'received',
+      reason: 'Advance',
+      method: 'Cash',
+      payer: 'Customer',
+      recipient: 'Moveon',
+      transaction: crypto.randomUUID(),
+      date: '2025-01-01',
+    });
+    await opsCall('bookings', { id: paidSec.id, revision: 3, action: 'cancel', reason: 'Blocked', cancellation: 'None' }, 403);
+    await post('bookings', { id: paidSec.id, revision: 3, action: 'cancel', reason: 'Cleanup', cancellation: 'Full refund' });
+    await post('finance', {
+      id: paidSec.id,
+      revision: 4,
+      kind: 'refund',
+      original: adv.id,
+      amount: '500',
+      reason: 'Refunded on cancel',
+      method: 'Cash',
+      payer: 'Moveon',
+      recipient: 'Customer',
+      transaction: crypto.randomUUID(),
+      date: '2025-01-01',
+    });
+
   });
 }

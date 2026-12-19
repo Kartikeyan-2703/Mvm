@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useDirectory } from '../services/directory';
 import { choices } from '../../shared/enquiries';
 import { EnquiryForm } from '../components/EnquiryForm';
@@ -8,6 +9,20 @@ import { useLocationContext } from '../context/locationContextStore';
 export function ContactPage() {
   const dir = useDirectory();
   const { selectedCity } = useLocationContext();
+  const [contactCity, setContactCity] = useState('');
+  const activeManaged = (dir?.cities || []).filter((c) => c.active).map((c) => c.name);
+  const chennaiDisabled = dir?.cities.some((c) => c.name.toLowerCase() === 'chennai' && !c.active);
+  const managedCities = activeManaged.length
+    ? chennaiDisabled || activeManaged.some((c) => c.toLowerCase() === 'chennai')
+      ? activeManaged
+      : ['Chennai', ...activeManaged]
+    : ['Chennai'];
+  const cityOptions = [...managedCities, 'Other / not listed'];
+  const currentCity = cityOptions.includes(contactCity)
+    ? contactCity
+    : managedCities.includes(selectedCity)
+      ? selectedCity
+      : managedCities[0];
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface font-body antialiased">
@@ -73,7 +88,6 @@ export function ContactPage() {
 
             <EnquiryForm
               source="contact"
-              context={{ city: selectedCity }}
               label="Submit Enquiry"
               className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
             >
@@ -110,6 +124,23 @@ export function ContactPage() {
               </label>
 
               <label className="flex flex-col gap-1.5">
+                <span className="text-label-lg text-on-surface">City / Location *</span>
+                <select
+                  name="city"
+                  required
+                  value={currentCity}
+                  onChange={(e) => setContactCity(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {cityOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1.5">
                 <span className="text-label-lg text-on-surface">Enquiry Type</span>
                 <select
                   name="topic"
@@ -127,7 +158,11 @@ export function ContactPage() {
                   rows={4}
                   required
                   name="message"
-                  placeholder={`Tell us about your menu, target dates, or vehicle specs in ${selectedCity}...`}
+                  placeholder={
+                    currentCity === 'Other / not listed'
+                      ? 'Please write your city name along with your menu, target dates, or vehicle requirements...'
+                      : `Tell us about your menu, target dates, or vehicle specs in ${currentCity}...`
+                  }
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </label>

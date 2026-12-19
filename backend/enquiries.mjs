@@ -1,8 +1,8 @@
-import { enquiry, enquiryStates } from '../shared/enquiries.ts';
+import { enquiry, enquiryStates, openEnquiryStates } from '../shared/enquiries.ts';
 import { ensure } from './errors.mjs';
 import { hash, isUuid } from './uploads.mjs';
 
-export async function receive(db, challenge, key, body, cities) {
+export async function receive(db, challenge, key, body) {
   ensure(body && typeof body === 'object' && !Array.isArray(body), 400, 'Invalid request.');
   ensure(isUuid(key), 400, 'Invalid submission key.');
   const result = enquiry(body.data);
@@ -12,14 +12,19 @@ export async function receive(db, challenge, key, body, cities) {
   await challenge(body.turnstile, 'customer_enquiry');
   return db.transaction(async (tx) => {
     const one = async (text, args) => (await tx.query(text, args)).rows[0];
-    if (data.city) {
+    const checkManagedCity = async (cityName) => {
       const managed = await one(
         "SELECT status FROM moveon.operations WHERE section='locations' AND lower(data->>'name')=lower($1)",
-        [data.city],
+        [cityName],
       );
-      ensure(managed || cities.has(data.city.toLowerCase()), 422, 'Choose a supported city.');
+      if (data.source === 'contact' && cityName === 'Other / not listed') {
+        ensure(data.message && data.message.trim().length >= 3, 422, 'Write your city name in the message.');
+        return;
+      }
+      ensure(managed || cityName.toLowerCase() === 'chennai', 422, 'Choose a supported active city.');
       ensure(!managed || managed.status === 'active', 422, 'Select an active city.');
-    }
+    };
+    if (data.city) await checkManagedCity(data.city);
     await tx.query('SELECT pg_advisory_xact_lock(4512,hashtext($1))', [key]);
     await tx.query('SELECT pg_advisory_xact_lock(4513,$1)', [digest.readInt32BE()]);
     const previous = await one('SELECT reference,digest FROM moveon.enquiries WHERE request_key=$1', [key]);
@@ -42,7 +47,10 @@ export async function receive(db, challenge, key, body, cities) {
       );
       ensure(vehicle, 409, 'This vehicle, date or rate is unavailable. Refresh the listing.');
     }
-    if (vehicle) data.city = vehicle.city;
+    if (vehicle) {
+      await checkManagedCity(vehicle.city);
+      data.city = vehicle.city;
+    }
     if (data.source === 'event') data.period = 'event';
     return one(
       `INSERT INTO moveon.enquiries(request_key,digest,source,listing_id,listing_title,details)
@@ -78,11 +86,20 @@ export async function inbox(db, admin, id, body) {
         'Check the status and note.',
       );
       ensure(
-        !['converted', 'closed', 'cancelled'].includes(item.status) && body.status !== 'converted',
+        item.status !== 'converted' && body.status !== 'converted',
         409,
-        'Use the enquiry workflow to reopen.',
+        'Use the booking workflow to convert an enquiry.',
       );
-      if (['closed', 'cancelled'].includes(body.status)) ensure(body.note.trim(), 422, 'Enter a reason.');
+      const closing = ['closed', 'cancelled'].includes(body.status);
+      const reopening = ['closed', 'cancelled'].includes(item.status);
+      if (reopening) {
+        ensure(
+          openEnquiryStates.includes(body.status),
+          409,
+          'Closed or cancelled enquiries can only reopen to an open status.',
+        );
+      }
+      if (closing || reopening) ensure(body.note.trim(), 422, 'Enter a reason.');
       ensure(item.status !== body.status || body.note.trim(), 422, 'Change the status or enter a note.');
       await tx.query(
         'INSERT INTO moveon.enquiry_history(enquiry_id,admin_id,status,note) VALUES($1,$2,$3,$4)',

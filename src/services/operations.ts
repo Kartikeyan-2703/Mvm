@@ -30,7 +30,16 @@ export const tabs = [
   ['staff', 'Admin Users & Roles', 'admin_panel_settings'],
   ['settings', 'Settings', 'settings'],
 ].map(([id, label, icon]) => ({ id, label, icon }));
-export const permissions = [...tabs.filter((t) => t.id !== 'staff').map((t) => t.id), 'documents', 'export'];
+export const permissions = [
+  ...tabs.filter((t) => t.id !== 'staff').map((t) => t.id),
+  'documents',
+  'export',
+  'approve',
+  'pricing',
+  'deleteDocuments',
+  'recordFinance',
+  'manageStaff',
+];
 export const forms: Record<string, string> = {
   owners:
     'full_name mobile whatsapp email owner_type business_name business_contact address city state pin contact_preference verification account notes reason confirm',
@@ -121,7 +130,7 @@ export const options: Filters = {
 export function choices(section: string, k: string) {
   if (k === 'status')
     return section === 'enquiries'
-      ? 'new|contacted|following_up|quoted|cancelled|closed|converted'
+      ? 'new|contacted|awaiting_owner_response|availability_confirmed|cancelled|closed|converted'
       : section === 'finance'
         ? 'received|pending|failed|processing|paid|on_hold'
         : section === 'bookings'

@@ -48,7 +48,7 @@ export function EnquiryForm({
         undefined,
         last.current.key,
       );
-      if (!/^MOV-ENQ-[A-F0-9]{32}$/.test(reply.reference))
+      if (!/^MOV-ENQ-([A-F0-9]{32}|\d{6,})$/.test(reply.reference))
         throw Error('Unable to confirm receipt. Retry with the same details.');
       setReceipt(reply.reference);
     } catch (err) {

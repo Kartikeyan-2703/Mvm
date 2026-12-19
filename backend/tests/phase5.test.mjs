@@ -260,7 +260,7 @@ test('Private corrections and retention', async (t) => {
       };
       const key = crypto.randomUUID();
       const receipt = await api('enquiries', vehicleQuery, 200, key);
-      assert.match(receipt.reference, /^MOV-ENQ-[A-F0-9]{32}$/);
+      assert.match(receipt.reference, /^MOV-ENQ-\d{6,}$/);
       assert.deepEqual(await api('enquiries', vehicleQuery, 200, key), receipt);
       assert.deepEqual(await api('enquiries', vehicleQuery), receipt);
       await api('enquiries', {

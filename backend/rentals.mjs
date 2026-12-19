@@ -331,8 +331,25 @@ export async function rental(q, b, admin, config, finance) {
   const entries = await q('SELECT * FROM moveon.operations WHERE booking_id=$1', r.id);
   const t = totals(r, entries);
   if (action === 'confirm' || action === 'edit') {
-    ensure(['pending', 'confirmed', 'active'].includes(status) && finance, 403);
+    ensure(['pending', 'draft', 'awaiting_confirmation', 'confirmed', 'active'].includes(status), 403);
+    if (!finance) {
+      ensure(
+        !b.advance && !b.dueDate && !b.quotedOwner && !b.quotedPrice && !b.tax && !b.discount,
+        403,
+        'Finance permission required for quotes or payment terms.',
+      );
+    }
     if (action === 'edit') {
+      ensure(
+        finance ||
+          (d.rule !== 'agreed quote' &&
+            !entries.some(
+              (e) =>
+                ['discount', 'commission', 'owner_adjustment'].includes(e.data.kind) && e.status !== 'failed',
+            )),
+        403,
+        'Finance permission required to edit quotes or discounted bookings.',
+      );
       required(b.reason);
       const range = dates(b);
       ensure(
@@ -341,7 +358,7 @@ export async function rental(q, b, admin, config, finance) {
         'Only extend an active rental.',
       );
       Object.assign(d, range, { terms: b.terms ?? d.terms });
-    } else ensure(status === 'pending', 409);
+    } else ensure(['pending', 'draft', 'awaiting_confirmation'].includes(status), 409);
     if (action === 'confirm') {
       // Serialize before reading the rate. Upgrading two shared listing locks can deadlock.
       await q('SELECT id FROM moveon.listings WHERE id=$1 FOR NO KEY UPDATE', r.listing_id);
@@ -352,7 +369,10 @@ export async function rental(q, b, admin, config, finance) {
         r.owner_id,
       );
       ensure(rate, 422, 'Check the listing, rental type and pricing.');
-      if (rate.quote_required) required(b.reason);
+      if (rate.quote_required) {
+        ensure(finance, 403, 'Finance permission required to confirm quoted bookings.');
+        required(b.reason);
+      }
       d.monthDays = Number(config.monthDays || 30);
       d.min = Number(rate.min_duration) * { days: 1, weeks: 7, months: d.monthDays }[rate.min_unit];
       d.max = rate.max_duration
@@ -369,7 +389,7 @@ export async function rental(q, b, admin, config, finance) {
           : rate.commission_value + '% of owner rate';
       status = 'confirmed';
     }
-    if (status !== 'pending') {
+    if (!['pending', 'draft', 'awaiting_confirmation'].includes(status)) {
       ensure(
         d.days >= d.min && (!d.max || d.days <= d.max) && (!d.availableFrom || d.start >= d.availableFrom),
         422,
@@ -396,13 +416,21 @@ export async function rental(q, b, admin, config, finance) {
       await reserve(q, r);
     }
   } else if (action === 'cancel') {
-    ensure(['pending', 'confirmed'].includes(status), 409);
+    ensure(['pending', 'draft', 'awaiting_confirmation', 'confirmed'].includes(status), 409);
+    const hasMoney = entries.some((e) => e.status !== 'failed');
+    if (!finance) {
+      ensure(
+        !hasMoney && !Number(b.fee || 0) && !Number(b.ownerFee || 0) && !b.refundDue,
+        403,
+        'Finance permission required when money, fees or refunds apply.',
+      );
+    }
     d.reason = required(b.reason);
     d.cancellation = required(b.cancellation);
     d.cancelled = today();
     d.fee = amount(b.fee || 0);
     d.ownerFee = amount(b.ownerFee || 0);
-    ensure(finance && d.fee >= d.ownerFee, 422);
+    ensure(d.fee >= d.ownerFee, 422);
     d.refundDue = b.refundDue
       ? date(b.refundDue)
       : config.refundDays

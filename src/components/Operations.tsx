@@ -20,7 +20,7 @@ import { AdminRequests } from './AdminRequests';
 const filters: Filters = {
   dashboard: 'city from to',
   fleet: 'city category owner_id status maxPrice',
-  enquiries: 'city source period status from to requestedFrom requestedTo',
+  enquiries: 'city source period assigned status from to requestedFrom requestedTo',
   bookings: 'city period status from to',
   finance: 'city kind from to',
   calendar: 'view window city category owner_id listing_id',
@@ -196,7 +196,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
             ))}
             {contact && phone && (
               <>
-                <a href={'tel:' + phone}>Call</a>
+                <a href={'tel:' + phone}>Call{section === 'enquiries' ? ' customer' : ''}</a>
                 <a
                   href={
                     'https://wa.me/' +
@@ -207,9 +207,29 @@ export function Operations({ initial, access, view }: { initial: string; access:
                   target="_blank"
                   rel="noreferrer"
                 >
-                  WhatsApp ↗
+                  WhatsApp{section === 'enquiries' ? ' customer' : ''} ↗
                 </a>
-                {r.email ? <a href={'mailto:' + r.email}>Email</a> : null}
+                {r.email ? <a href={'mailto:' + r.email}>Email{section === 'enquiries' ? ' customer' : ''}</a> : null}
+              </>
+            )}
+            {section === 'enquiries' && Boolean(r.owner_mobile || r.owner_email) && (
+              <>
+                {r.owner_mobile ? <a href={'tel:' + String(r.owner_mobile)}>Call owner</a> : null}
+                {(r.owner_whatsapp || r.owner_mobile) ? (
+                  <a
+                    href={
+                      'https://wa.me/' +
+                      String(r.owner_whatsapp || r.owner_mobile).replace(/\D/g, '') +
+                      '?text=' +
+                      encodeURIComponent('Regarding ' + r.reference + (r.listing_title ? ' · ' + r.listing_title : ''))
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    WhatsApp owner ↗
+                  </a>
+                ) : null}
+                {r.owner_email ? <a href={'mailto:' + String(r.owner_email)}>Email owner</a> : null}
               </>
             )}
             {['owners', 'customers', 'staff', 'settings', 'locations', 'options'].includes(section) && (
@@ -308,17 +328,17 @@ export function Operations({ initial, access, view }: { initial: string; access:
                         'edit',
                         'condition',
                         status === 'active' ? 'return' : 'cancel',
-                        status === 'confirmed' ? 'handover' : status === 'pending' ? 'confirm' : '',
+                        status === 'confirmed' ? 'handover' : ['pending', 'draft', 'awaiting_confirmation'].includes(status) ? 'confirm' : '',
                       ]
                     : []),
                 ]
-                  .filter((a) => a && (can('finance') || !['edit', 'cancel', 'confirm'].includes(a)))
+                  .filter(Boolean)
                   .map((a) => (
                     <button key={a} onClick={() => open(a)}>
                       {human(a)}
                     </button>
                   ))}
-                {can('finance') && status !== 'pending' && (
+                {can('finance') && !['pending', 'draft', 'awaiting_confirmation'].includes(status) && (
                   <button className="solid" onClick={() => go('finance', undefined, {}, 'finance', r)}>
                     Record transaction
                   </button>
@@ -331,7 +351,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
             {link('activity', 'Activity history', null, { record: r.id })}
           </div>
         </div>
-        {section === 'fleet' && can('owners') && can('finance') && <AdminRequests initialId={r.id} />}
+        {section === 'fleet' && can('owners') && <AdminRequests initialId={r.id} />}
       </>
     );
   }
@@ -417,6 +437,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
             key={action}
             row={seed || row}
             options={data.choices}
+            canFinance={can('finance')}
             section={section}
             action={action}
             cancel={back}
@@ -605,7 +626,8 @@ export function Operations({ initial, access, view }: { initial: string; access:
                     {r.prices ? <p>{show('prices', r.prices)}</p> : null}
                     {r.rent != null && (
                       <p>
-                        {show('rent', r.rent)} · {show('payment', r.payment)}
+                        {show('rent', r.rent)}
+                        {r.payment != null ? ' · ' + show('payment', r.payment) : ''}
                       </p>
                     )}
                     {[

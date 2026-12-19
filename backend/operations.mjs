@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { ensure } from './errors.mjs';
 import { hash, isUuid } from './uploads.mjs';
 import { rental, movement, required, revision, create, save, totals, add } from './rentals.mjs';
-import { today } from '../shared/enquiries.ts';
+import { enquiryStates, openEnquiryStates, today } from '../shared/enquiries.ts';
 const sections = [
   'dashboard',
   'vehicles',
@@ -134,15 +134,14 @@ async function mutate(q, section, b, p, admin) {
         : !['block', 'release'].includes(b.action),
       403,
     );
-    if (['confirm', 'edit', 'cancel'].includes(b.action)) allowed(p, 'finance');
     if (b.enquiry_id) allowed(p, 'enquiries');
     if (b.action === 'create' && b.customer_id) allowed(p, 'customers');
     if (
       (b.action === 'create' && Number(b.tax || 0) !== 0) ||
-      (b.action === 'cancel' && (Number(b.fee || 0) || Number(b.ownerFee || 0)))
+      (b.action === 'cancel' && (Number(b.fee || 0) || Number(b.ownerFee || 0) || b.refundDue))
     ) {
       allowed(p, 'finance');
-      allowed(p, 'recordFinance');
+      if (b.action === 'create') allowed(p, 'recordFinance');
     }
     return rental(q, b, admin, config, p.includes('finance'));
   }
@@ -150,8 +149,12 @@ async function mutate(q, section, b, p, admin) {
     const [e] = await q('SELECT * FROM moveon.enquiries WHERE id=$1 FOR UPDATE', b.id);
     revision(e, b);
     ensure(e.status !== 'converted' && b.status !== 'converted', 409, 'Already converted.');
-    if (['closed', 'cancelled'].includes(e.status) || ['closed', 'cancelled'].includes(b.status))
-      required(b.reason);
+    ensure(enquiryStates.includes(b.status), 422, 'Choose a valid enquiry status.');
+    const closing = ['closed', 'cancelled'].includes(b.status);
+    const reopening = ['closed', 'cancelled'].includes(e.status);
+    if (reopening)
+      ensure(openEnquiryStates.includes(b.status), 409, 'Reopen to an active open enquiry status.');
+    if (closing || reopening) required(b.reason);
     if (b.assigned)
       ensure((await q('SELECT 1 FROM moveon.staff WHERE active AND id=$1', b.assigned)).length, 422);
     await q(
@@ -460,6 +463,8 @@ async function bookings(q, finance) {
       return: returned,
       dispute,
       days,
+      rent,
+      deposit,
     } = r.data;
     return {
       ...flat({
@@ -478,6 +483,8 @@ async function bookings(q, finance) {
           return: returned,
           dispute,
           days,
+          rent,
+          deposit,
           completed: r.data.completed,
           cancelled: r.data.cancelled,
         },
@@ -557,9 +564,16 @@ async function records(q, section, p, admin) {
     case 'enquiries':
       return (
         await q(
-          'SELECT e.*,l.owner_id FROM moveon.enquiries e LEFT JOIN moveon.listings l ON e.listing_id=l.id ORDER BY e.created_at DESC',
+          'SELECT e.*,l.owner_id,w.full_name AS owner_name,w.mobile AS owner_mobile,w.whatsapp AS owner_whatsapp,w.email AS owner_email FROM moveon.enquiries e LEFT JOIN moveon.listings l ON e.listing_id=l.id LEFT JOIN moveon.owners w ON l.owner_id=w.id ORDER BY e.created_at DESC',
         )
-      ).map(({ details, digest: _digest, request_key: _request, ...e }) => ({ ...details, ...e }));
+      ).map(({ details, digest: _digest, request_key: _request, ...e }) => ({
+        ...details,
+        ...e,
+        duration:
+          details?.start && details?.end
+            ? 1 + Math.round((Date.parse(details.end) - Date.parse(details.start)) / 86400000) + ' day(s)'
+            : undefined,
+      }));
     case 'fleet':
       return q(
         "SELECT l.id,l.reference,l.status,l.revision,l.city,l.title,l.category,l.owner_id,l.submitted_at,l.submitted_at AS created_at,l.updated_at,l.featured,l.review_required,w.full_name,(SELECT round(extract(epoch from (min(changed_at)-l.submitted_at))/3600,2) FROM moveon.status_history WHERE listing_id=l.id AND new_status='approved') AS approval_hours,(SELECT f.id FROM moveon.files f JOIN moveon.upload_sessions s ON f.session_id=s.id WHERE s.listing_id=l.id AND f.superseded_at IS NULL AND f.cover LIMIT 1) AS photo,CASE WHEN l.status IN ('published','inactive') THEN 'approved' ELSE l.status::text END AS approval,CASE WHEN l.status='published' THEN 'published' ELSE 'unpublished' END AS publication, NOT EXISTS(SELECT FROM moveon.reserved_days WHERE listing_id=l.id AND day=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (expires IS NULL OR expires>now())) AS available,(SELECT jsonb_object_agg(period,customer_paise) FROM moveon.rates WHERE listing_id=l.id) AS prices FROM moveon.listings l JOIN moveon.owners w ON w.id=l.owner_id ORDER BY l.submitted_at DESC",

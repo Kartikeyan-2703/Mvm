@@ -1,5 +1,4 @@
 import { useDirectory } from '../services/directory';
-import { POPULAR_CITIES } from '../data/citiesData';
 import { choices } from '../../shared/enquiries';
 import { EnquiryForm } from '../components/EnquiryForm';
 import { useState } from 'react';
@@ -27,14 +26,16 @@ export function RentForEventsPage() {
   const [cityDraft, setCityDraft] = useState<{ base: string; value: string } | null>(null);
 
   const dir = useDirectory();
-  const cities = [
-    ...new Set([
-      selectedCity,
-      ...POPULAR_CITIES.map((c) => c.name),
-      ...(dir?.cities || []).map((c) => c.name),
-    ]),
-  ].filter((name) => !dir?.cities.some((c) => c.name === name && !c.active));
-  const eventCity = cityDraft?.base === selectedCity ? cityDraft.value : selectedCity;
+  const activeManaged = (dir?.cities || []).filter((c) => c.active).map((c) => c.name);
+  const chennaiDisabled = dir?.cities.some((c) => c.name.toLowerCase() === 'chennai' && !c.active);
+  const cities = activeManaged.length
+    ? chennaiDisabled || activeManaged.some((c) => c.toLowerCase() === 'chennai')
+      ? activeManaged
+      : ['Chennai', ...activeManaged]
+    : ['Chennai'];
+  const fallbackCity = cities.includes(selectedCity) ? selectedCity : cities[0];
+  const eventCity =
+    cityDraft?.base === selectedCity && cities.includes(cityDraft.value) ? cityDraft.value : fallbackCity;
 
   const recommendation = getCityRecommendation(selectedCity, selectedState);
 

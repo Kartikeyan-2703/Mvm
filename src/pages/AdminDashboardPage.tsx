@@ -146,7 +146,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
           {activeTab === 'vehicles' && (
             <div className="requests flex gap-2 flex-wrap">
               {[
-                ['requests', 'Listing requests'],
+                ...(access.includes('owners') ? [['requests', 'Listing requests']] : []),
                 ['fleet', 'All Vehicles'],
                 ['submitted', 'Pending Approvals'],
                 ['drafts', 'Drafts'],
@@ -163,7 +163,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
             </div>
           )}
           {access.length ? (
-            activeTab === 'vehicles' && vehicleView === 'requests' ? (
+            activeTab === 'vehicles' && vehicleView === 'requests' && access.includes('owners') ? (
               <AdminRequests />
             ) : (
               <Operations
@@ -172,7 +172,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
                 initial={
                   activeTab === 'vehicles' ? (vehicleView === 'drafts' ? 'drafts' : 'fleet') : activeTab
                 }
-                view={activeTab === 'vehicles' ? vehicleView : ''}
+                view={activeTab === 'vehicles' ? (vehicleView === 'requests' ? 'fleet' : vehicleView) : ''}
               />
             )
           ) : (

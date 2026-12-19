@@ -1,4 +1,11 @@
-export const enquiryStates = ['new', 'contacted', 'following_up', 'closed'];
+export const openEnquiryStates = ['new', 'contacted', 'awaiting_owner_response', 'availability_confirmed'] as const;
+export const enquiryStates = [
+  ...openEnquiryStates,
+  'cancelled',
+  'closed',
+  'following_up',
+  'quoted',
+] as const;
 export const choices = {
   topic: [
     'Vehicle Rental Enquiry',

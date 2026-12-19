@@ -37,10 +37,13 @@ type Props = {
   action: string;
   row?: Item;
   options: ResponseData['choices'];
+  canFinance?: boolean;
   save: (b: Record<string, unknown>) => Promise<void>;
   cancel: () => void;
 };
-export function OperationForm({ section, action, row, options, save, cancel }: Props) {
+const defaultStaffRights = ['vehicles', 'enquiries', 'owners', 'customers', 'bookings', 'calendar', 'approve', 'active'];
+const financeOnlyBookingFields = ['quotedOwner', 'quotedPrice', 'advance', 'dueDate', 'tax', 'fee', 'ownerFee', 'refundDue'];
+export function OperationForm({ section, action, row, options, canFinance = true, save, cancel }: Props) {
   const [kind, setKind] = useState(action === 'settle' ? String(row?.kind) : 'advance');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,7 +74,9 @@ export function OperationForm({ section, action, row, options, save, cancel }: P
         transaction: !payment,
         amount: kind === 'reversal',
       }
-    : { name: section === 'staff' && !!row };
+    : section === 'bookings' && !canFinance
+      ? Object.fromEntries(financeOnlyBookingFields.map((k) => [k, true]))
+      : { name: section === 'staff' && !!row };
   return (
     <form
       className="rq-box"
@@ -201,7 +206,11 @@ export function OperationForm({ section, action, row, options, save, cancel }: P
                     type="checkbox"
                     name={k}
                     value="__checked__"
-                    defaultChecked={!!val || row?.permissions?.includes(k) || (!row && k === 'active')}
+                    defaultChecked={
+                      !!val ||
+                      row?.permissions?.includes(k) ||
+                      (!row && section === 'staff' && defaultStaffRights.includes(k))
+                    }
                   />
                 )}{' '}
                 {fieldLabel(k)}
