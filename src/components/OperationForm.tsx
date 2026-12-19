@@ -67,13 +67,16 @@ export function OperationForm({ section, action, row, options, canFinance = true
     'additional',
     'deposit',
     'payout',
+    'owner_remittance',
+    'cancellation_settlement',
     'refund',
     'deposit_refund',
   ].includes(kind);
   const hidden: Record<string, boolean> = finance
     ? {
         holder: kind !== 'deposit',
-        status: !payment || kind.includes('refund'),
+        status: !payment || kind.includes('refund') || ['owner_remittance','cancellation_settlement'].includes(kind),
+        collector: !['advance','balance','additional','refund'].includes(kind),
         original: !kind.includes('refund') && kind !== 'reversal',
         ownerShare: kind !== 'discount',
         beneficiary: !['charge', 'deduction'].includes(kind),
@@ -245,7 +248,7 @@ export function OperationForm({ section, action, row, options, canFinance = true
                         if (k === 'kind') setKind(e.target.value);
                       }}
                     >
-                      {(options[k] || section === 'settings') && <option value="">Select…</option>}
+                      {(options[k] || section === 'settings' || k === 'collector') && <option value="">Select…</option>}
                       {opts.map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.label}

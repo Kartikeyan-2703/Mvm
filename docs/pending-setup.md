@@ -53,3 +53,9 @@ See [the local audit](admin-verification.md) for the individual UI checks, split
 
 6. **Personal-Data Erasure / Removal Workflow:** An automated admin tool to anonymize or erase personal data upon verified deletion requests is intentionally deferred until customer/owner account authentication and retention policies are finalized.
 7. **Monthly Pricing Basis (`monthDays = 30`):** Section 21 defines the 12 default settings; monthly unit calculations currently use a configurable `monthDays` setting (`30` days by default, editable in Settings between `28` and `31`). Confirm with Moveon business stakeholders whether fixed `30` days per rental month should remain the permanent rule.
+
+## Admin finance follow-up
+
+- [ ] Verify reminder transactions on a fresh Neon branch as part of `test:neon:concurrency`. Local adapter tests only verify transaction sequencing.
+- [ ] Reconcile legacy payments recorded with personal names and no collector role against receipts before paying owners. The dashboard flags these entries and blocks settlement. Never infer the role from a name.
+- [ ] Confirm the cancellation share policy with Moveon. The current manual settlement is capped at the agreed share after customer reconciliation, deposit clearance and dispute resolution. No automatic payment occurs.

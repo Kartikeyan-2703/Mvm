@@ -1,5 +1,15 @@
 # Moveon Motors Admin Dashboard — Verification Report
 
+## Finance follow-up on fix/admin-finance-guards
+
+- `backend/tests/dashboard.test.mjs` uses the migrated local database to exercise booking and finance writes. It covers pre-confirmation payments, read-only cancellation limits, exact repeats, retry after a replacement, direct collection and manual cancellation settlement. A separate adapter test checks transaction rollback and queuing.
+- `backend/tests/rentals.mjs` checks that pricing permission alone cannot read owner rates or change prices. Booking money changes require finance and recordFinance. Listing price changes require finance and pricing.
+- For a ₹10,000 direct collection against an ₹8,000 owner share, the expected owner payout is zero. Recording a ₹2,000 owner remittance clears the receivable. Customer collections remain ₹10,000. For named recipients or refund payers, choose the responsible party in the transaction form.
+- Ordinary payouts still require completion. A separate manual cancellation settlement can record an agreed owner share only after the customer balance, deposit and dispute are clear.
+- Live database and policy checks remain in [pending setup](pending-setup.md).
+
+## Original baseline
+
 Verified on branch `finish/admin-dashboard` against the full 561-line specification in `docs/moveon-admin-dashboard-requirements.md`, user architectural decisions, and local end-to-end tests.
 
 ---

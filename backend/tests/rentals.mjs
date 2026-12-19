@@ -122,7 +122,8 @@ export async function exercise(t, api, id, enquiry, photo, origin) {
     for (const [permission, base, path, action] of [
       ['approve', ['vehicles', 'owners'], 'requests/' + id, 'approved'],
       ['approve', ['vehicles', 'owners'], 'requests/' + id, 'published'],
-      ['pricing', ['vehicles', 'owners'], 'requests/' + id, 'price'],
+      ['finance', ['vehicles', 'owners', 'pricing'], 'requests/' + id, 'price'],
+      ['pricing', ['vehicles', 'owners', 'finance'], 'requests/' + id, 'price'],
       ['deleteDocuments', ['owners', 'vehicles', 'documents'], 'requests/' + id, 'delete_documents'],
       ['recordFinance', ['finance'], 'ops/finance', 'record'],
       ['manageStaff', [], 'ops/staff', 'staff'],
@@ -153,6 +154,11 @@ export async function exercise(t, api, id, enquiry, photo, origin) {
     ).json();
     assert.ok(limitedNotices.rows.length);
     assert.ok(limitedNotices.rows.every((n) => n.section === 'enquiries'));
+    await grant(...defaultRow.permissions, 'pricing');
+    const restrictedRates = await (await fetch(origin + '/api/admin/requests/' + id, { headers: { cookie } })).json();
+    assert.deepEqual(restrictedRates.rates, []);
+    assert.deepEqual(restrictedRates.defaults, {});
+    assert.ok(!restrictedRates.history.some(h => /price|rate|commission/i.test(h.action)));
     await grant(...defaultRow.permissions);
     const limited = await (await fetch(origin + '/api/admin/requests/' + id, { headers: { cookie } })).json();
     assert.deepEqual(limited.rates, []);
@@ -643,6 +649,8 @@ export async function exercise(t, api, id, enquiry, photo, origin) {
       await post('calendar', { ...released, action: 'release', revision: 1, reason: 'Checked' });
       const refund = {
         ...transfer,
+        payer: 'Moveon',
+        recipient: 'Customer',
         transaction: crypto.randomUUID(),
         original: payment.id,
         kind: 'refund',

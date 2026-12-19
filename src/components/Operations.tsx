@@ -204,6 +204,8 @@ export function Operations({
                     </div>
                     <div>
                       <b>Commission &amp; Owner Payable</b>
+                      {r.collectorReview === true && <p>Review the collector on earlier payments before settling.</p>}
+                      {Number(r.ownerReceivable) > 0 && <p>{show('ownerReceivable', r.ownerReceivable)} due from owner</p>}
                       <div>
                         {r.commission != null ? show('commission', r.commission) : '—'} comm ·{' '}
                         {r.payable != null ? show('payable', r.payable) : '—'} owner
@@ -223,7 +225,7 @@ export function Operations({
           {r.possible_matches instanceof Array && r.possible_matches.length > 0 && (
             <p>Possible existing {section === 'owners' ? 'owner' : 'customer'}. Review before linking.</p>
           )}
-          {section === 'finance' && ['pending', 'processing', 'on_hold', 'failed'].includes(status) && (
+          {section === 'finance' && can('recordFinance') && ['pending', 'processing', 'on_hold', 'failed'].includes(status) && (
             <button onClick={() => open('settle')}>Update payment status</button>
           )}
           {section === 'finance' && (
@@ -484,7 +486,7 @@ export function Operations({
                       {human(a)}
                     </button>
                   ))}
-                {can('finance') && !['pending', 'draft', 'awaiting_confirmation'].includes(status) && (
+                {can('finance') && can('recordFinance') && !['pending', 'draft', 'awaiting_confirmation'].includes(status) && (
                   <button className="solid" onClick={() => go('finance', undefined, {}, 'finance', r)}>
                     Record transaction
                   </button>
@@ -586,7 +588,7 @@ export function Operations({
             key={action}
             row={seed || row}
             options={data.choices}
-            canFinance={can('finance')}
+            canFinance={can('finance') && can('recordFinance')}
             fileMB={data.fileMB}
             section={section}
             action={action}
@@ -604,7 +606,7 @@ export function Operations({
                 {can('bookings') && (
                   <button onClick={() => go('bookings', undefined, {}, 'create')}>Create booking</button>
                 )}
-                {can('finance') && link('bookings', 'Record payment')}
+                {can('finance') && can('recordFinance') && link('bookings', 'Record payment')}
               </div>
             )}
             {section === 'finance' && (

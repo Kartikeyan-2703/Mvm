@@ -71,7 +71,7 @@ export const forms: Record<string, string> = {
   release: 'reason',
   settle: 'date status reason file confirm',
   finance:
-    'kind amount date payer recipient method transaction holder status original beneficiary type ownerShare file reason confirm',
+    'kind amount date payer recipient collector method transaction holder status original beneficiary type ownerShare file reason confirm',
   fleet: 'featured',
   drafts: 'name city category notes',
   options: 'name label group position visible status',
@@ -92,6 +92,7 @@ export const labels: Filters = {
   mobile: 'Mobile (+91…)',
   whatsapp: 'WhatsApp (+91…)',
   file: 'Attach JPG, PNG or PDF',
+  collector: 'Rent collected or refunded by',
   transaction: 'Transaction reference',
   confirm: 'Confirm after reviewing warnings',
   linked_to: 'Link matching customer',
@@ -161,16 +162,17 @@ export function choices(section: string, k: string) {
     return section === 'enquiries'
       ? 'new|contacted|awaiting_owner_response|availability_confirmed|cancelled|closed|converted'
       : section === 'finance'
-        ? 'received|pending|failed|processing|paid|on_hold'
+        ? 'received|pending|failed|processing|paid|on_hold|posted|refunded'
         : section === 'bookings'
           ? 'draft|awaiting_confirmation|confirmed|active|completed|cancelled'
           : section === 'fleet'
             ? 'submitted|under_review|approved|more_info_required|published|inactive|rejected|archived'
             : 'active|inactive';
+  if (k === 'collector') return 'moveon|owner';
   if (k === 'kind')
     return section === 'calendar'
       ? 'owner|maintenance|inspection|hold'
-      : 'advance|balance|deposit|additional|charge|discount|deduction|deposit_refund|refund|payout|reversal|commission|owner_adjustment';
+      : 'advance|balance|deposit|additional|charge|discount|deduction|deposit_refund|refund|payout|owner_remittance|cancellation_settlement|reversal|commission|owner_adjustment';
   if (k.endsWith('Rule')) return 'percent|fixed';
   if (section === 'content' && k === 'name')
     return 'Homepage|How It Works|FAQ|Contact|Terms & Conditions|Privacy Policy';
@@ -178,7 +180,7 @@ export function choices(section: string, k: string) {
   return options[k];
 }
 const currency =
-  'amount balance rent owner commission tax deposit advance charges discount due held paid collected payout payable ownerShare ownerFee fee serviceRevenue unitPrice unitOwner deductions depositDue depositRefunded depositCollected refunds'.split(
+  'amount balance rent owner commission tax deposit advance charges discount due held paid collected payout payable ownerReceivable ownerShare ownerFee fee serviceRevenue unitPrice unitOwner deductions depositDue depositRefunded depositCollected refunds'.split(
     ' ',
   );
 export function show(k: string, v: unknown): string {

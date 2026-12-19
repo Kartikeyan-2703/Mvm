@@ -67,6 +67,14 @@ export function totals(row, entries) {
   const collected = sum('advance', 'balance', 'additional');
   const paid = collected - sum('refund'),
     held = sum('deposit') - sum('deduction', 'deposit_refund');
+  // Older entries may contain a name but no role. Never guess who holds that money.
+  const collectorReview = valid.some(
+    ({ data: e }) =>
+      ['advance', 'balance', 'additional', 'refund'].includes(e.kind) &&
+      !['owner', 'moveon'].includes(
+        e.collector ?? (e.kind === 'refund' ? e.payer : e.recipient)?.trim().toLowerCase(),
+      ),
+  );
   let agreedOwner = row.status === 'cancelled' ? d.ownerFee : d.owner;
   let ownerExtras = 0,
     fee = 0,
@@ -76,10 +84,10 @@ export function totals(row, entries) {
     const payer = e.payer?.trim().toLowerCase();
     if (
       ['advance', 'balance', 'additional'].includes(e.kind) &&
-      e.recipient?.trim().toLowerCase() === 'owner'
+      (e.collector ?? e.recipient?.trim().toLowerCase()) === 'owner'
     )
       direct += e.amount;
-    if (e.kind === 'refund' && payer === 'owner') direct -= e.amount;
+    if (e.kind === 'refund' && (e.collector ?? payer) === 'owner') direct -= e.amount;
     if (e.kind === 'discount') agreedOwner -= e.ownerShare;
     if (e.kind === 'commission') agreedOwner -= e.amount;
     if (e.kind === 'owner_adjustment') agreedOwner += e.amount;
@@ -97,9 +105,11 @@ export function totals(row, entries) {
   const due = rent + charges + tax - discount;
   const owner = agreedOwner + ownerExtras;
   const commission = rent - discount - agreedOwner;
-  const payout = sum('payout');
+  const payout = sum('payout', 'cancellation_settlement');
   const balance = due - paid;
-  const payable = owner - payout - direct;
+  const netOwner = owner - payout - direct + sum('owner_remittance');
+  const payable = Math.max(0, netOwner);
+  const ownerReceivable = Math.max(0, -netOwner);
   const depositDue = row.status === 'cancelled' ? 0 : Math.max(0, d.deposit - sum('deposit'));
   return {
     rent,
@@ -120,6 +130,8 @@ export function totals(row, entries) {
     refunds: sum('refund'),
     payout,
     payable,
+    ownerReceivable,
+    collectorReview,
     serviceRevenue: fee,
     payment: balance > 0 ? (paid ? 'partial' : 'pending') : balance < 0 ? 'refund due' : 'paid',
     depositStatus: held
@@ -133,7 +145,7 @@ export function totals(row, entries) {
           : depositDue
             ? 'due'
             : 'none',
-    eligible: row.status === 'completed' && !balance && !d.dispute && payable > 0,
+    eligible: !collectorReview && row.status === 'completed' && !balance && !d.dispute && payable > 0,
     labels: [
       paid < d.advance && balance > 0 ? 'Advance Pending' : '',
       row.status === 'confirmed' && d.start <= today() ? 'Handover Pending' : '',
@@ -160,6 +172,8 @@ export async function safeRemoval(q, id, documents) {
           ).length &&
           !t.held &&
           !t.payable &&
+          !t.ownerReceivable &&
+          !t.collectorReview &&
           !t.balance,
         409,
         'Resolve open bookings, disputes and balances first.',
@@ -426,7 +440,7 @@ export async function rental(q, b, admin, config, finance) {
       ensure(d.advance <= d.rent, 422);
       d.dueDate = b.dueDate
         ? date(b.dueDate)
-        : config.dueDays
+        : action !== 'edit' && config.dueDays
           ? add(today(), Number(config.dueDays))
           : d.dueDate;
       await reserve(q, r);
@@ -512,7 +526,9 @@ export async function rental(q, b, admin, config, finance) {
   const result = await save(q, r, status, d);
   const after = totals(result, entries);
   ensure(
-    (after.commission >= 0 || after.commission >= t.commission) && after.payable >= 0 && after.due >= 0,
+    (after.commission >= 0 || after.commission >= t.commission) &&
+      after.owner >= after.payout &&
+      after.due >= 0,
     422,
     'Resolve financial adjustments first.',
   );
@@ -523,13 +539,34 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
   const [r] = await q("SELECT * FROM moveon.operations WHERE section='bookings' AND id=$1 FOR UPDATE", b.id);
   revision(r, b);
   required(b.reason);
-  ensure(r.status !== 'pending', 409, 'Confirm the booking first.');
+  ensure(
+    ['confirmed', 'active', 'completed', 'cancelled'].includes(r.status),
+    409,
+    'Confirm the booking first.',
+  );
   const entries = await q('SELECT * FROM moveon.operations WHERE booking_id=$1', r.id);
   const t = totals(r, entries);
   const reservedPayouts = entries.filter(
     (e) => e.data.kind === 'payout' && ['pending', 'processing', 'on_hold'].includes(e.status),
   );
   const committed = reservedPayouts.reduce((sum, e) => sum + e.data.amount, 0);
+  // The booking lock serializes retries even when the caller supplies a fresh command key.
+  function checkDuplicate(data, excludeId) {
+    const ref = data.transaction.trim().toLowerCase();
+    ensure(
+      !entries.some(
+        (e) =>
+          e.id !== excludeId &&
+          e.status !== 'failed' &&
+          e.data.kind === data.kind &&
+          e.data.amount === data.amount &&
+          e.data.transaction?.trim().toLowerCase() === ref &&
+          !entries.some((other) => other.data.kind === 'reversal' && other.data.original === e.id),
+      ),
+      409,
+      'This transaction is already recorded for this booking.',
+    );
+  }
   if (b.action === 'settle') {
     const old = entries.find((e) => e.id === b.entry);
     ensure(
@@ -546,6 +583,7 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
       422,
       'Choose a new status.',
     );
+    if (b.status !== 'failed') checkDuplicate(old.data, old.id);
     if (payout && b.status !== 'failed')
       ensure(
         t.eligible &&
@@ -555,7 +593,7 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
       );
     if (b.status === 'received')
       ensure(
-        b.confirm || old.data.amount <= (old.data.kind === 'deposit' ? t.depositDue : t.balance),
+        b.confirm === true || old.data.amount <= (old.data.kind === 'deposit' ? t.depositDue : t.balance),
         409,
         'Confirm the amount above the balance.',
       );
@@ -585,10 +623,14 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
   const payment = ['advance', 'balance', 'additional', 'deposit'].includes(kind);
   const refund = ['refund', 'deposit_refund'].includes(kind);
   const payout = kind === 'payout';
+  const settlement = kind === 'cancellation_settlement';
+  const remittance = kind === 'owner_remittance';
   ensure(
     payment ||
       refund ||
       payout ||
+      settlement ||
+      remittance ||
       ['charge', 'deduction', 'discount', 'commission', 'owner_adjustment', 'reversal'].includes(kind),
     422,
   );
@@ -630,7 +672,7 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
   }
   ensure(n > 0, 422, 'Enter a positive amount.');
   data.amount = n;
-  if (payment || refund || payout) {
+  if (payment || refund || payout || settlement || remittance) {
     Object.assign(data, {
       method: required(b.method),
       transaction: required(b.transaction),
@@ -642,9 +684,35 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
       422,
       'Do not enter bank account numbers.',
     );
+    if (['advance', 'balance', 'additional', 'refund'].includes(kind)) {
+      const party = (refund ? data.payer : data.recipient).trim().toLowerCase();
+      const role = b.collector || party;
+      ensure(
+        ['moveon', 'owner'].includes(role) && (!['moveon', 'owner'].includes(party) || party === role),
+        422,
+        'Specify whether Moveon or the owner handled the payment.',
+      );
+      data.collector = role;
+    }
+    if (remittance || settlement || payout)
+      ensure(!t.collectorReview, 409, 'Review historical payment collectors before owner settlement.');
+    if (remittance) ensure(n <= t.ownerReceivable, 409, 'Amount exceeds the balance due from the owner.');
+    if (settlement) {
+      ensure(
+        r.status === 'cancelled' &&
+          r.data.ownerFee > 0 &&
+          !r.data.dispute &&
+          !t.balance &&
+          !t.held &&
+          n <= Math.min(t.payable, r.data.ownerFee - t.payout),
+        409,
+        'Settle only an agreed cancellation share after clearing the customer balance, deposit and disputes.',
+      );
+      status = 'paid';
+    }
     if (payment && status === 'received')
       ensure(
-        n <= (kind === 'deposit' ? t.depositDue : t.balance) || b.confirm,
+        n <= (kind === 'deposit' ? t.depositDue : t.balance) || b.confirm === true,
         409,
         'Amount exceeds the balance. Confirm to continue.',
       );
@@ -665,6 +733,7 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
     ensure(data.ownerShare <= n, 422, 'Owner share exceeds the discount.');
   }
   if (data.transaction) {
+    checkDuplicate(data);
     const existing = await q(
       "SELECT reference FROM moveon.operations WHERE section='finance' AND lower(btrim(data->>'transaction'))=lower(btrim($1)) AND status<>'failed'",
       data.transaction,
@@ -675,7 +744,7 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
       'This transaction reference was already recorded. Confirm to continue.',
     );
   }
-  const entry = await create(q, 'finance', payout ? 'OUT' : 'PAY', status, data, {
+  const entry = await create(q, 'finance', payout || settlement ? 'OUT' : 'PAY', status, data, {
     booking_id: r.id,
     listing_id: r.listing_id,
     customer_id: r.customer_id,
@@ -689,7 +758,10 @@ export async function movement(q, b, admin, superAdmin, config = {}) {
       'Negative commission requires Super Admin confirmation and a reason.',
     );
   ensure(
-    after.held >= 0 && after.payable >= committed && after.due >= 0,
+    after.held >= 0 &&
+      after.owner >= after.payout + committed &&
+      after.payable >= committed &&
+      after.due >= 0,
     422,
     'Adjustment exceeds the remaining amount.',
   );

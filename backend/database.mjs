@@ -22,10 +22,31 @@ export async function connectDatabase(connectionString, localPath) {
     ssl: { rejectUnauthorized: true }, enableChannelBinding: true, connectionTimeoutMillis: 15000,
   });
   await client.connect();
+  return directConnection(client);
+}
+
+// One dedicated client per command. Queue transactions so BEGIN/COMMIT never interleave.
+export function directConnection(client) {
+  let tail = Promise.resolve();
   return {
     exec: sql => client.query(sql),
     query: (sql, params) => client.query(sql, params),
-    close: () => client.end(),
+    transaction(work) {
+      const result = tail.then(async () => {
+        await client.query('BEGIN');
+        try {
+          const value = await work(client);
+          await client.query('COMMIT');
+          return value;
+        } catch (error) {
+          await client.query('ROLLBACK');
+          throw error;
+        }
+      });
+      tail = result.catch(() => {});
+      return result;
+    },
+    close: () => tail.then(() => client.end()),
   };
 }
 

@@ -68,7 +68,7 @@ async function detail(q, id) {
   };
 }
 function visibleDetail(d, p) {
-  if (!p.includes('finance') && !p.includes('pricing')) {
+  if (!p.includes('finance')) {
     d.rates = [];
     d.defaults = {};
     d.history = d.history.filter((h) => !/(price|rate|commission)/i.test(h.action));
@@ -540,7 +540,7 @@ export function marketplace({ db, storage, auth, json }) {
       if (['specifications', 'delete_documents', 'recheck'].includes(body.action))
         ensure(p.includes('documents'), 403);
       if (['approved', 'published'].includes(body.action)) ensure(p.includes('approve'), 403);
-      if (['price', 'specifications', 'rate_link'].includes(body.action)) ensure(p.includes('pricing'), 403);
+      if (['price', 'specifications', 'rate_link'].includes(body.action)) ensure(p.includes('pricing') && p.includes('finance'), 403);
       if (body.action === 'delete_documents') ensure(p.includes('deleteDocuments'), 403);
       return visibleDetail(await change(db, storage, key, admin, body), p);
     }

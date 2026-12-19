@@ -137,13 +137,13 @@ async function mutate(q, section, b, p, admin) {
     if (b.enquiry_id) allowed(p, 'enquiries');
     if (b.action === 'create' && b.customer_id) allowed(p, 'customers');
     if (
-      (b.action === 'create' && Number(b.tax || 0) !== 0) ||
-      (b.action === 'cancel' && (Number(b.fee || 0) || Number(b.ownerFee || 0) || b.refundDue))
+      b.refundDue || (b.action === 'create' && Number(b.tax || 0) !== 0) ||
+      (b.action === 'cancel' && (Number(b.fee || 0) || Number(b.ownerFee || 0)))
     ) {
       allowed(p, 'finance');
-      if (b.action === 'create') allowed(p, 'recordFinance');
+      allowed(p, 'recordFinance');
     }
-    return rental(q, b, admin, config, p.includes('finance'));
+    return rental(q, b, admin, config, p.includes('finance') && p.includes('recordFinance'));
   }
   if (section === 'enquiries') {
     const [e] = await q('SELECT * FROM moveon.enquiries WHERE id=$1 FOR UPDATE', b.id);
@@ -1020,6 +1020,7 @@ async function reports(q, p, f) {
         ['Unpaid balances', 'balance'],
         ['Deposits held', 'held'],
         ['Owner payable', 'payable'],
+        ['Due from owners', 'ownerReceivable'],
       ])
         by(
           label,

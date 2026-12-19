@@ -3,7 +3,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { connectDatabase, migrate } from '../database.mjs';
 import { rental } from '../rentals.mjs';
-import { context } from '../operations.mjs';
+import { context, runReminders } from '../operations.mjs';
 import { submission } from './fixture.mjs';
 
 // Separate command. Both clients need committed fixtures, so only use an empty disposable branch.
@@ -24,6 +24,7 @@ test('Two Neon admins confirm overlapping bookings on separate backends', async 
     'Refusing to seed an existing Moveon database',
   );
   await migrate(setup);
+  await runReminders(setup);
   const q = async (sql, ...args) => (await setup.query(sql, args)).rows;
   const insert = async (table, data) => {
     const fields = Object.keys(data);
