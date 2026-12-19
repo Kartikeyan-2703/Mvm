@@ -1,3 +1,5 @@
+import { rights } from './operations.mjs';
+import { directory } from './directory.mjs';
 import { receive } from './enquiries.mjs';
 import { ownerCorrections } from './corrections.mjs';
 import { createServer } from 'node:http';
@@ -20,7 +22,7 @@ async function readBytes(req, limit) {
 
 async function json(req) {
   ensure(req.headers['content-type']?.split(';')[0] === 'application/json', 415);
-  const bytes = await readBytes(req, 128 * 1024);
+  const bytes = await readBytes(req, req.url.startsWith('/api/admin/ops/') ? 15 * 1024 * 1024 : 128 * 1024);
   let body;
   try {
     body = JSON.parse(bytes.toString());
@@ -60,13 +62,30 @@ export async function listen({ db, storage, challenge, auth }) {
     const ip = req.socket.remoteAddress;
     ensure(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(headers.host ?? ''), 403);
     ensure(!headers.origin || headers.origin === 'http://' + headers.host, 403);
+    if (url === '/api/directory' && method === 'GET') return directory(db);
     if (url === '/api/local-login' && method === 'POST') {
       limit(ip, url, 20);
-      return auth.login(await json(req), res);
+      return auth.login(await json(req), res, db);
     }
     if (url === '/api/enquiries' && method === 'POST') {
       limit(ip, url, 10);
       return receive(db, challenge, headers['idempotency-key'], await json(req));
+    }
+    if (url === '/api/admin/submit-draft' && method === 'POST') {
+      const { admin } = auth.authenticate(req);
+      const access = await rights(async (sql, ...args) => (await db.query(sql, args)).rows, admin);
+      ensure(
+        ['vehicles', 'finance', 'owners', 'documents'].every((k) => access.includes(k)),
+        403,
+      );
+      const body = await json(req);
+      ensure(body.draft?.id, 422);
+      return submit(
+        /^Bearer ([0-9a-f]{64})$/.exec(headers.authorization ?? '')?.[1],
+        headers['idempotency-key'],
+        body,
+        { ...body.draft, admin },
+      );
     }
     if (url.startsWith('/api/admin/') || url.startsWith('/api/vehicles')) return market(req, res);
     const correction = /^\/api\/corrections\/([^/]+)\/(open|photo|submit)$/.exec(url);

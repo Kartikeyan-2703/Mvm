@@ -1,21 +1,30 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminGate, AdminRequests } from '../components/AdminRequests';
 import { useInbox } from '../services/useInbox';
-import { EnquiryInbox } from '../components/EnquiryInbox';
-const PRIMARY_NAV = [
-  { id: 'vehicles', label: 'Vehicle Listings', icon: 'local_shipping' },
-  { id: 'enquiries', label: 'Customer Enquiries', icon: 'forum' },
-] as const;
-type AdminTabId = (typeof PRIMARY_NAV)[number]['id'];
+import { Operations } from '../components/Operations';
+import { tabs as PRIMARY_NAV } from '../services/operations';
+import { admin } from '../services/admin';
 export function AdminDashboardPage() {
   return <AdminGate>{(name, logout) => <Dashboard name={name} logout={logout} />}</AdminGate>;
 }
 function Dashboard({ name, logout }: { name: string; logout: () => void }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<AdminTabId>('vehicles');
-  const inbox = useInbox();
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [access, setAccess] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [vehicleView, setView] = useState('requests');
+  useEffect(() => {
+    admin<string[]>('ops/access')
+      .then((p) => {
+        setAccess(p);
+        setActiveTab(PRIMARY_NAV.find((t) => p.includes(t.id))?.id || '');
+      })
+      .catch((e) => setError(e.message));
+  }, []);
+  const inbox = useInbox(access.includes('enquiries'));
   function handleNavClick(item: (typeof PRIMARY_NAV)[number]) {
+    inbox.refresh();
     setActiveTab(item.id);
     setSidebarOpen(false);
   }
@@ -26,7 +35,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
         id="admin-sidebar"
         className={`${
           sidebarOpen ? 'flex fixed inset-y-0 left-0 z-50 w-64' : 'hidden'
-        } lg:flex lg:w-64 lg:shrink-0 bg-primary text-on-primary flex-col justify-between min-h-screen p-5`}
+        } lg:flex lg:w-64 lg:shrink-0 bg-primary text-on-primary flex-col justify-between min-h-screen p-5 overflow-y-auto print:hidden`}
       >
         <div className="flex flex-col gap-6">
           <div className="flex items-center justify-between">
@@ -54,7 +63,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
           </div>
 
           <nav className="flex flex-col gap-1" aria-label="Admin Navigation">
-            {PRIMARY_NAV.map((item) => {
+            {PRIMARY_NAV.filter((t) => access.includes(t.id)).map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -73,7 +82,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
                   <span data-design-text-token="label-lg">
                     {item.label}{' '}
                     {item.id === 'enquiries' && inbox.count > 0 && (
-                      <strong className="rounded-full bg-primary-container text-primary px-2">
+                      <strong className="inline-block rounded-full whitespace-nowrap bg-primary-container text-primary px-2">
                         {inbox.count} new
                       </strong>
                     )}
@@ -99,7 +108,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
 
       {/* Main Admin Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="bg-surface border-b border-outline-variant px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
+        <header className="print:hidden bg-surface border-b border-outline-variant px-4 sm:px-8 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -116,12 +125,12 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
               className="font-headline text-title-lg text-on-surface"
               data-design-text-token="title-lg"
             >
-              {activeTab === 'vehicles' ? 'Vehicle Listings' : 'Customer Enquiries'}
+              {PRIMARY_NAV.find((t) => t.id === activeTab)?.label}
             </h1>
           </div>
           <div className="flex items-center gap-3">
             <span
-              className="px-3 py-1 rounded-full bg-surface-low border border-outline-variant text-label-sm text-on-surface-variant"
+              className="hidden sm:inline px-3 py-1 rounded-full bg-surface-low border border-outline-variant text-label-sm text-on-surface-variant"
               data-design-text-token="label-sm"
             >
               {name}
@@ -133,21 +142,41 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
         </header>
 
         <main className="flex-1 min-w-0 p-4 sm:p-8 flex flex-col gap-8">
-          {activeTab === 'vehicles' ? (
-            <AdminRequests />
+          {error && <p role="alert">{error}</p>}
+          {activeTab === 'vehicles' && (
+            <div className="requests flex gap-2 flex-wrap">
+              {[
+                ['requests', 'Listing requests'],
+                ['fleet', 'All Vehicles'],
+                ['submitted', 'Pending Approvals'],
+                ['drafts', 'Drafts'],
+                ['more_info_required', 'Needs Correction'],
+                ['published', 'Published'],
+                ['rejected', 'Rejected'],
+                ['inactive', 'Inactive'],
+                ['featured', 'Featured Vehicles'],
+              ].map(([v, label]) => (
+                <button className={v === vehicleView ? 'solid' : ''} key={v} onClick={() => setView(v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {access.length ? (
+            activeTab === 'vehicles' && vehicleView === 'requests' ? (
+              <AdminRequests />
+            ) : (
+              <Operations
+                key={activeTab + vehicleView}
+                access={access}
+                initial={
+                  activeTab === 'vehicles' ? (vehicleView === 'drafts' ? 'drafts' : 'fleet') : activeTab
+                }
+                view={activeTab === 'vehicles' ? vehicleView : ''}
+              />
+            )
           ) : (
-            <>
-              {inbox.error && (
-                <p role="alert">
-                  {inbox.error} <button onClick={inbox.refresh}>Retry</button>
-                </p>
-              )}
-              {inbox.ready ? (
-                <EnquiryInbox items={inbox.items} refresh={inbox.refresh} />
-              ) : (
-                !inbox.error && <p role="status">Loading enquiries…</p>
-              )}
-            </>
+            <p>No accessible sections.</p>
           )}
         </main>
       </div>

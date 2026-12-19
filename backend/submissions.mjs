@@ -1,3 +1,4 @@
+import { directory, listingRules } from './directory.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { getCitiesOfState } from '@countrystatecity/countries-browser';
 import { POPULAR_CITIES } from '../src/data/citiesData.ts';
@@ -46,11 +47,12 @@ function only(input, columns) {
   );
 }
 
-function validate(data, cities) {
+function validate(data, cities, custom = {}) {
   const rules = {
     supportedLocation: (city, state = 'Tamil Nadu') =>
       state === 'Tamil Nadu' && cities.has(city.toLowerCase()),
     currentYear: new Date().getFullYear(),
+    ...custom,
   };
   const errors = validateSubmission(data, rules);
   if (Object.keys(errors).length) throw new RequestError(422, 'Check the indicated fields.', errors);
@@ -157,10 +159,11 @@ export async function cityDirectory() {
 }
 export async function createSubmit(db, challenge, cities = undefined) {
   cities ??= await cityDirectory();
-  return async function submit(token, key, { data, turnstile }) {
+  return async function submit(token, key, { data, turnstile }, draft) {
     ensure(isUuid(key), 400, 'A valid idempotency key is required.');
     await session(db, token, true);
-    validate(data, cities);
+    const dir = await directory(db);
+    validate(data, cities, listingRules(dir, cities));
     await challenge(turnstile);
     const digest = fingerprint(data);
     return db.transaction(async (tx) => {
@@ -179,12 +182,28 @@ export async function createSubmit(db, challenge, cities = undefined) {
         );
         return { reference: existing.reference };
       }
+      if (draft) {
+        const locked = await tx.query(
+          "SELECT id FROM moveon.operations WHERE id=$1 AND section='drafts' AND revision=$2 AND status='draft' FOR UPDATE",
+          [draft.id, draft.revision],
+        );
+        ensure(locked.rows.length, 409, 'This record was already changed. Reload before continuing.');
+        await tx.query(
+          "SELECT set_config('moveon.actor',$1,true),set_config('moveon.action','Submit draft',true)",
+          [draft.admin],
+        );
+      }
       const owner = await insert(tx, 'owners', ownerColumns, data.owner);
       const listing = await insert(tx, 'listings', [...vehicleColumns, 'owner_id', 'idempotency_key'], {
         ...data.vehicle,
         owner_id: owner.id,
         idempotency_key: key,
       });
+      if (draft)
+        await tx.query(
+          "UPDATE moveon.operations SET status='submitted',listing_id=$2,revision=revision+1 WHERE id=$1",
+          [draft.id, listing.id],
+        );
       for (const [period, amount] of Object.entries(data.rates)) {
         await tx.query(
           'INSERT INTO moveon.rates(listing_id,period,owner_paise,quote_required) VALUES($1,$2,$3,$4)',
@@ -195,7 +214,8 @@ export async function createSubmit(db, challenge, cities = undefined) {
         await tx.query('INSERT INTO moveon.consents(listing_id,kind,policy_version) VALUES($1,$2,$3)', [
           listing.id,
           kind,
-          'local-draft-v1',
+          dir.content[{ terms: 'Terms & Conditions', privacy: 'Privacy Policy' }[kind]]?.id ||
+            'local-draft-v1',
         ]);
       }
       await attach(tx, active.id, data);
@@ -209,4 +229,4 @@ export async function createSubmit(db, challenge, cities = undefined) {
   };
 }
 
-export {only, validate, insert, attach, vehicleColumns, ownerColumns};
+export { only, validate, insert, attach, vehicleColumns, ownerColumns };

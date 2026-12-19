@@ -1,3 +1,4 @@
+import {useDirectory} from '../services/directory'
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
@@ -5,6 +6,12 @@ import { Footer } from '../components/Footer';
 import { VehicleCard } from '../components/VehicleCard';
 import { useCatalogue } from '../services/catalogue';
 import { useLocationContext } from '../context/locationContextStore';
+
+const rentalUnits = {
+  Daily: { label: 'day', rate: 'daily' },
+  Weekly: { label: 'week', rate: 'weekly' },
+  Monthly: { label: 'month', rate: 'monthly' },
+} as const;
 
 export function BrowseRentalsPage() {
   const {items: VEHICLES, message} = useCatalogue();
@@ -14,6 +21,12 @@ export function BrowseRentalsPage() {
   const location = searchParams.get('location') ?? selectedCity;
   const vehicleType = searchParams.get('type') || 'All';
   const duration = searchParams.get('duration') || 'All';
+  const date = searchParams.get('startDate') ?? '';
+  const startDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
+    && new Date(date).toISOString().slice(0, 10) === date ? date : '';
+  const quantity = Number(searchParams.get('quantity'));
+  const period = startDate && Number.isInteger(quantity) && quantity >= 1 && quantity <= 999
+    && Object.hasOwn(rentalUnits, duration) ? rentalUnits[duration as keyof typeof rentalUnits] : null;
 
   const [maxPrice, setMaxPrice] = useState(5000);
   const [reqGenerator, setReqGenerator] = useState(false);
@@ -21,6 +34,8 @@ export function BrowseRentalsPage() {
   const [reqElectrical, setReqElectrical] = useState(false);
   const [reqChiller, setReqChiller] = useState(false);
   const [reqEvent, setReqEvent] = useState(false);
+  const directory=useDirectory()
+ const [equipment,setEquipment]=useState('')
   const [tier, setTier] = useState('All');
   const [sortBy, setSortBy] = useState('recommended');
 
@@ -42,7 +57,7 @@ export function BrowseRentalsPage() {
     setReqElectrical(false);
     setReqChiller(false);
     setReqEvent(false);
-    setTier('All');
+    setTier('All');setEquipment('');
     setSortBy('recommended');
   }
 
@@ -50,12 +65,14 @@ export function BrowseRentalsPage() {
     const result = VEHICLES.filter((v) => {
       if (location !== 'All' && v.city !== location) return false;
       if (vehicleType !== 'All' && v.type !== vehicleType) return false;
+      if (startDate && startDate < v.availableFromDate) return false;
       if (duration !== 'All' && !v.durations.includes(duration as 'Daily' | 'Weekly' | 'Monthly' | 'Event')) {
         return false;
       }
       if (maxPrice < 5000 && (!Number.isFinite(v.daily) || v.daily > maxPrice)) return false;
       if (tier !== 'All' && !Number.isFinite(v.daily)) return false;
       if (reqGenerator && !v.generator) return false;
+      if(equipment&&!v.specs.some(s=>s.title.toLowerCase()===equipment.replaceAll('_',' ')))return false;
       if (reqWater && !v.water) return false;
       if (reqElectrical && !v.electrical) return false;
       if (reqChiller && !v.chiller) return false;
@@ -76,7 +93,7 @@ export function BrowseRentalsPage() {
       return [...result].sort((a, b) => b.addedOrder - a.addedOrder);
     }
     return result;
-  }, [VEHICLES, location, vehicleType, duration, maxPrice, reqGenerator, reqWater, reqElectrical, reqChiller, reqEvent, tier, sortBy]);
+  }, [VEHICLES, location, vehicleType, startDate, duration, maxPrice, reqGenerator, reqWater, reqElectrical, reqChiller, reqEvent, tier, sortBy,equipment]);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface-low text-on-surface font-body antialiased">
@@ -93,6 +110,14 @@ export function BrowseRentalsPage() {
               <p className="text-body-lg text-on-surface-variant mt-1" data-design-text-token="body-lg">
                 Compare verified food trucks, carts, and mobile kitchen trailers across Chennai and Tamil Nadu.
               </p>
+              {period && (
+                <p className="mt-2 text-body-md text-primary font-semibold">
+                  {vehicleType === 'All' ? 'All Vehicles' : vehicleType + 's'} · {quantity} {period.label}{quantity > 1 ? 's' : ''} from{' '}
+                  <time dateTime={startDate}>
+                    {new Date(startDate).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' })}
+                  </time>
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -142,7 +167,7 @@ export function BrowseRentalsPage() {
                 <h3 className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                   Equipment &amp; Utilities
                 </h3>
-                <label className="flex items-center gap-2.5 cursor-pointer">
+                {directory&&<select className="w-full rounded-lg border-outline-variant text-sm" aria-label="Equipment" value={equipment} onChange={e=>setEquipment(e.target.value)}><option value="">All equipment</option>{directory.options.filter(o=>o.group!=='category').map(o=><option value={o.name} key={o.name}>{o.name.replaceAll('_',' ')}</option>)}</select>}<label className="flex items-center gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     id="flt-generator"
@@ -262,7 +287,12 @@ export function BrowseRentalsPage() {
               ) : filteredVehicles.length > 0 ? (
                 <div id="vehicle-grid" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
                   {filteredVehicles.map((v) => (
-                    <VehicleCard key={v.id} vehicle={v} badgeTone="success" />
+                    <VehicleCard
+                      key={v.id}
+                      vehicle={v}
+                      badgeTone="success"
+                      estimatedRent={period ? quantity * v[period.rate] : undefined}
+                    />
                   ))}
                 </div>
               ) : (

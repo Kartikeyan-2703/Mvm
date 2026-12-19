@@ -1,3 +1,5 @@
+import { ListingIcon } from './ListingIcon';
+import { CityDropdown, ListingDropdown } from './ListingDropdown';
 import { lockedField } from '../../../shared/corrections';
 import { caption, type Answers, type Field, type Section } from './model';
 
@@ -7,6 +9,12 @@ export interface FieldProps {
   set: (key: string, value: string | string[]) => void;
   errors: Record<string, string>;
 }
+const icons: Record<string, 'person' | 'mail' | 'phone' | 'chat' | undefined> = {
+  'owner.full_name': 'person',
+  'owner.email': 'mail',
+  'owner.mobile': 'phone',
+  'owner.whatsapp': 'chat',
+} as const;
 const groups: Record<string, string> = {
   burner: 'Cooking',
   refrigerator: 'Storage & refrigeration',
@@ -15,6 +23,7 @@ const groups: Record<string, string> = {
 };
 function Control({ field, answers, set, errors, correcting }: FieldProps & { field: Field }) {
   const { path, label, type, options = [], optional, hint } = field;
+  const icon = !correcting && icons[path];
   const value = answers[path] ?? '';
   const error = errors[path];
   const check = path === 'owner.whatsapp' ? 'same' : path === 'rates.event' ? 'quote' : null;
@@ -79,34 +88,47 @@ function Control({ field, answers, set, errors, correcting }: FieldProps & { fie
         <>
           <label htmlFor={path}>{title}</label>
           {type === 'select' ? (
-            <select {...attr}>
-              <option value="">Select</option>
-              {options.map((key) => (
-                <option key={key} value={key}>
-                  {path === 'owner.owner_type' && key === 'business' ? 'Business' : caption(key)}
-                </option>
-              ))}
-            </select>
+            <ListingDropdown
+              {...attr}
+              field={path}
+              options={options}
+              placeholder={
+                path === 'owner.owner_type'
+                  ? 'Select owner type'
+                  : path === 'owner.contact_preference'
+                    ? 'Select contact method'
+                    : 'Select an option'
+              }
+            />
+          ) : type === 'city' ? (
+            <CityDropdown
+              {...attr}
+              value={String(value)}
+              options={options}
+              choose={(city) => set(path, city)}
+            />
           ) : type === 'area' ? (
             <textarea {...attr} rows={path === 'vehicle.description' ? 4 : 2} placeholder={hint} />
           ) : (
             <>
-              <div className={type === 'money' ? 'lv-money' : ''}>
+              <div className={type === 'money' ? 'lv-money' : icon ? 'lv-contact-input' : ''}>
+                {icon && <ListingIcon name={icon} />}
                 {type === 'money' && <span>₹</span>}
                 <input
                   {...attr}
-                  type={type === 'city' || type === 'money' ? 'text' : type}
+                  type={type === 'money' ? 'text' : type}
                   step={type === 'number' ? 'any' : undefined}
-                  list={type === 'city' ? 'listing-cities' : undefined}
                   inputMode={type === 'money' ? 'decimal' : path.endsWith('.pin') ? 'numeric' : undefined}
                   placeholder={
                     type === 'tel'
                       ? '+91 98765 43210'
-                      : type === 'city'
-                        ? 'Search by city'
-                        : type === 'money'
-                          ? '0.00'
-                          : hint
+                      : type === 'money'
+                        ? '0.00'
+                        : icon === 'person'
+                          ? 'e.g. Karthik Sundaram'
+                          : icon === 'mail'
+                            ? 'owner@example.com'
+                            : hint
                   }
                 />
               </div>

@@ -3,6 +3,8 @@ import type { Vehicle } from '../data/marketplaceData';
 import { human, money } from './admin';
 
 interface Published {
+  unavailable: boolean;
+  featured: number | null;
   id: string;
   title: string;
   category: 'truck' | 'cart' | 'trailer';
@@ -31,6 +33,7 @@ interface Published {
   }[];
 }
 export interface Rental extends Vehicle {
+  featured: number | null;
   availableFromDate: string;
   headline: string;
   priceLabels: Record<string, string>;
@@ -50,9 +53,12 @@ function adapt(v: Published, index: number): Rental {
   const durations = v.prices.map((p) => human(p.period)) as Vehicle['durations'];
   return {
     id: v.id,
+    featured: v.featured,
     title: v.title,
     city: v.city,
-    type: ({ truck: 'Food Truck', cart: 'Food Cart', trailer: 'Food Trailer' } as const)[v.category],
+    type:
+      ({ truck: 'Food Truck', cart: 'Food Cart', trailer: 'Food Trailer' } as const)[v.category] ??
+      v.category,
     headline,
     priceLabels,
     locationDetail: v.city,
@@ -77,7 +83,7 @@ function adapt(v: Published, index: number): Rental {
     dimensions: [v.length, v.width, v.height].join(' × ') + ' ' + v.dimension_unit,
     suitableBusiness:
       [v.event_use && 'Events', v.business_use && 'Business'].filter(Boolean).join(', ') || 'Ask Moveon',
-    availableFrom: v.available_from?.slice(0, 10) || human(v.availability),
+    availableFrom: v.unavailable ? 'Unavailable' : v.available_from?.slice(0, 10) || human(v.availability),
     availableFromDate: v.available_from?.slice(0, 10) || '',
     specs: v.equipment.map((k) => ({ title: human(k), icon: 'check_circle', description: 'Included' })),
   };

@@ -4,6 +4,7 @@ export interface Row {
   city: string;
   full_name: string;
   category: string;
+  review_required?: boolean;
   status: string;
   submitted_at: string;
   reference: string;
@@ -19,8 +20,9 @@ export interface Rate {
   needs_recheck: boolean;
 }
 export interface Detail {
-  editToken?:string;
-  hasDocuments:boolean;
+  defaults?: Record<string, string>;
+  editToken?: string;
+  hasDocuments: boolean;
   listing: Row & { revision: number; summary: string; description: string };
   owner: Record<string, string>;
   matches: Record<string, string>[];

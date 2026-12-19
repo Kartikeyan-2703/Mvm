@@ -1,3 +1,5 @@
+import { useDirectory } from '../services/directory';
+import { POPULAR_CITIES } from '../data/citiesData';
 import { choices } from '../../shared/enquiries';
 import { EnquiryForm } from '../components/EnquiryForm';
 import { useState } from 'react';
@@ -24,6 +26,14 @@ export function RentForEventsPage() {
   const { selectedCity, selectedState } = useLocationContext();
   const [cityDraft, setCityDraft] = useState<{ base: string; value: string } | null>(null);
 
+  const dir = useDirectory();
+  const cities = [
+    ...new Set([
+      selectedCity,
+      ...POPULAR_CITIES.map((c) => c.name),
+      ...(dir?.cities || []).map((c) => c.name),
+    ]),
+  ].filter((name) => !dir?.cities.some((c) => c.name === name && !c.active));
   const eventCity = cityDraft?.base === selectedCity ? cityDraft.value : selectedCity;
 
   const recommendation = getCityRecommendation(selectedCity, selectedState);
@@ -168,15 +178,19 @@ export function RentForEventsPage() {
                 <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                   Event Location *
                 </span>
-                <input
+                <select
                   name="city"
-                  type="text"
+
                   required
                   value={eventCity}
                   onChange={(e) => setCityDraft({ base: selectedCity, value: e.target.value })}
-                  placeholder="e.g. Guindy, Chennai"
+
                   className="w-full px-3.5 py-2.5 rounded-DEFAULT border border-outline-variant text-body-md focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                />
+                >
+                  {cities.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-label-lg text-on-surface" data-design-text-token="label-lg">

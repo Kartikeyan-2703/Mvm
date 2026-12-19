@@ -16,7 +16,8 @@ interface SearchSelectProps {
   value: string;
   options: readonly SearchSelectOption[];
   onChange: (value: string) => void;
-  leadingIcon: ReactNode;
+  leadingIcon?: ReactNode;
+  compact?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
   align?: 'left' | 'right';
@@ -35,12 +36,14 @@ export function SearchSelect({
   options,
   onChange,
   leadingIcon,
+  compact = false,
   searchable = false,
   searchPlaceholder = 'Filter options...',
   align = 'left',
   footerAction,
 }: SearchSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [above, setAbove] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -74,6 +77,8 @@ export function SearchSelect({
   };
 
   const openMenu = () => {
+    const bounds = triggerRef.current?.getBoundingClientRect();
+    setAbove(!!compact && !!bounds && bounds.top > 240 && window.innerHeight - bounds.bottom < 240);
     const selectedIdx = options.findIndex((opt) => opt.value === value);
     setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
     setQuery('');
@@ -167,7 +172,9 @@ export function SearchSelect({
   };
 
   return (
-    <div ref={rootRef} className="relative w-full">
+    <div ref={rootRef} className="relative w-full min-w-0" onBlur={event => {
+      if (compact && !event.currentTarget.contains(event.relatedTarget)) closeMenu();
+    }}>
       <input type="hidden" name={name} value={value} />
 
       <button
@@ -179,25 +186,26 @@ export function SearchSelect({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={listboxId}
+        aria-activedescendant={compact && isOpen ? `${listboxId}-${activeIndex}` : undefined}
         onClick={toggleMenu}
         onKeyDown={handleNavigationKey}
-        className={`group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl md:rounded-full text-left transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#174C3C]/40 ${
+        className={`group w-full flex items-center ${compact ? 'gap-1 h-8 md:h-7 px-1' : 'gap-2.5 px-2.5 py-1.5'} rounded-xl md:rounded-full text-left transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#174C3C]/40 ${
           isOpen ? 'bg-[#EFF5EF]' : 'hover:bg-[#F3F7F3]/80'
         }`}
       >
-        <span
+        {leadingIcon && <span
           className={`shrink-0 transition-colors duration-150 ${
             isOpen ? 'text-[#064B38]' : 'text-[#174C3C] group-hover:text-[#064B38]'
           }`}
           aria-hidden="true"
         >
           {leadingIcon}
-        </span>
+        </span>}
 
         <span className="flex-1 min-w-0">
           <span
             id={labelId}
-            className="block text-[11px] font-medium text-on-surface-variant leading-tight"
+            className={compact ? 'sr-only' : 'block text-[11px] font-medium text-on-surface-variant leading-tight'}
             data-design-text-token="label-sm"
           >
             {label}
@@ -227,9 +235,9 @@ export function SearchSelect({
           role="listbox"
           aria-label={headerTitle}
           onKeyDown={handleNavigationKey}
-          className={`moveon-dropdown-enter absolute top-[calc(100%+12px)] ${
+          className={`moveon-dropdown-enter absolute ${above ? 'bottom-[calc(100%+12px)]' : 'top-[calc(100%+12px)]'} ${
             align === 'right' ? 'right-0 md:left-auto md:right-0' : 'left-0'
-          } w-full min-w-[260px] sm:w-[292px] z-50 rounded-2xl bg-[#FCFBF8] border border-[#D4E2D6] shadow-[0_22px_48px_rgba(6,75,56,0.18),0_6px_16px_rgba(6,75,56,0.08)] overflow-hidden`}
+          } ${compact ? 'w-56' : 'w-full min-w-[260px] sm:w-[292px]'} z-50 rounded-2xl bg-[#FCFBF8] border border-[#D4E2D6] shadow-[0_22px_48px_rgba(6,75,56,0.18),0_6px_16px_rgba(6,75,56,0.08)] overflow-hidden`}
         >
           {/* Styled Theme Header */}
           <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#064B38] to-[#145C45] text-white flex items-center justify-between gap-2">
@@ -295,6 +303,8 @@ export function SearchSelect({
                 return (
                   <button
                     key={option.value}
+                    id={`${listboxId}-${index}`}
+                    tabIndex={compact ? -1 : undefined}
                     type="button"
                     role="option"
                     aria-selected={isSelected}

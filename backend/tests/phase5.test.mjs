@@ -1,3 +1,4 @@
+import { exercise } from './rentals.mjs';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -199,6 +200,7 @@ test('Private corrections and retention', async (t) => {
     await action('approved');
     await blocked();
     await action('price', {
+      reason: 'Initial check or revised rate',
       rates: [
         { period: 'daily', type: 'percent', commission: '10', override: '', quote: false },
         { period: 'event', quote: true },
@@ -234,6 +236,7 @@ test('Private corrections and retention', async (t) => {
     assert.equal(await price(), 165000);
     assert.ok(d.history.some((h) => h.action === 'Updated daily owner rate' && h.note.includes('1900.00')));
     await action('price', {
+      reason: 'Initial check or revised rate',
       rates: [
         { period: 'daily', type: 'percent', commission: '10', override: '', quote: false },
         { period: 'event', quote: true },
@@ -241,82 +244,95 @@ test('Private corrections and retention', async (t) => {
     });
     assert.equal(await price(), 209000);
   });
-  await t.test('All enquiry sources, duplicate prevention, inbox authorization and concurrency', async () => {
-    const base = { name: 'Demo Customer', phone: '9000000000', message: 'Test', start: '2099-12-11' };
-    const vehicleQuery = {
-      data: { ...base, source: 'vehicle', period: 'daily', listing: id, end: '2099-12-14' },
-      turnstile: 'test',
-    };
-    const key = crypto.randomUUID();
-    const receipt = await api('enquiries', vehicleQuery, 200, key);
-    assert.match(receipt.reference, /^MOV-ENQ-[A-F0-9]{32}$/);
-    assert.deepEqual(await api('enquiries', vehicleQuery, 200, key), receipt);
-    assert.deepEqual(await api('enquiries', vehicleQuery), receipt);
-    await api('enquiries', {
-      turnstile: 'test',
-      data: {
-        ...base,
-        source: 'event',
-        city: 'Chennai',
-        eventType: 'Wedding',
-        guests: 'Under 200 guests',
-        fleet: '1 Food Truck',
-      },
-    });
-    await api('enquiries', {
-      turnstile: 'test',
-      data: {
-        name: 'Demo',
-        phone: base.phone,
-        source: 'contact',
-        topic: 'Vehicle Rental Enquiry',
-        city: 'Chennai',
-        message: 'Need a vehicle',
-      },
-    });
-    await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, status: 'closed' } }, 422);
-    await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, end: '2099-12-10' } }, 422);
-    await api(
-      'enquiries',
-      { ...vehicleQuery, data: { ...vehicleQuery.data, message: 'Different' } },
-      409,
-      key,
-    );
-    const items = await api('admin/enquiries');
-    assert.equal(items.length, 3);
-    const route = 'admin/enquiries/' + items.find((e) => e.source === 'vehicle').id;
-    for (const p of ['admin/enquiries', route])
-      assert.equal((await fetch(app.origin + '/api/' + p)).status, 401);
-    const item = await api(route);
-    assert.equal(item.details.listing, id);
-    const followUp = { status: 'contacted', note: 'Called', revision: item.revision };
-    assert.equal(
-      (
-        await fetch(app.origin + '/api/' + route, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(followUp),
-        })
-      ).status,
-      401,
-    );
-    assert.equal((await api(route, followUp)).history[0].note, 'Called');
-    await api(route, followUp, 409);
-    const catalogue = JSON.stringify(await api('vehicles'));
-    for (const secret of [
-      'Demo Customer',
-      receipt.reference,
-      '9000000000',
-      'Called',
-      'owner_paise',
-      'commission',
-      'PRIVATE_RC',
-    ])
-      assert.ok(!catalogue.includes(secret));
-    await action('inactive');
-    await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, message: 'Changed' } }, 409);
-    await blocked();
-  });
+  await t.test(
+    'All enquiry sources, duplicate prevention, inbox authorization and concurrency',
+    async (t) => {
+      const base = {
+        consent: 'yes',
+        name: 'Demo Customer',
+        phone: '9000000000',
+        message: 'Test',
+        start: '2099-12-11',
+      };
+      const vehicleQuery = {
+        data: { ...base, source: 'vehicle', period: 'daily', listing: id, end: '2099-12-14' },
+        turnstile: 'test',
+      };
+      const key = crypto.randomUUID();
+      const receipt = await api('enquiries', vehicleQuery, 200, key);
+      assert.match(receipt.reference, /^MOV-ENQ-[A-F0-9]{32}$/);
+      assert.deepEqual(await api('enquiries', vehicleQuery, 200, key), receipt);
+      assert.deepEqual(await api('enquiries', vehicleQuery), receipt);
+      await api('enquiries', {
+        turnstile: 'test',
+        data: {
+          ...base,
+          source: 'event',
+          end: '2099-12-11',
+          city: 'Chennai',
+          eventType: 'Wedding',
+          guests: 'Under 200 guests',
+          fleet: '1 Food Truck',
+        },
+      });
+      await api('enquiries', {
+        turnstile: 'test',
+        data: {
+          name: 'Demo',
+          phone: base.phone,
+          consent: 'yes',
+          source: 'contact',
+          topic: 'Vehicle Rental Enquiry',
+          city: 'Chennai',
+          message: 'Need a vehicle',
+        },
+      });
+      await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, status: 'closed' } }, 422);
+      await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, end: '2099-12-10' } }, 422);
+      await api(
+        'enquiries',
+        { ...vehicleQuery, data: { ...vehicleQuery.data, message: 'Different' } },
+        409,
+        key,
+      );
+      const items = await api('admin/enquiries');
+      assert.equal(items.length, 3);
+      const route = 'admin/enquiries/' + items.find((e) => e.source === 'vehicle').id;
+      for (const p of ['admin/enquiries', route])
+        assert.equal((await fetch(app.origin + '/api/' + p)).status, 401);
+      const item = await api(route);
+      assert.equal(item.details.listing, id);
+      const followUp = { status: 'contacted', note: 'Called', revision: item.revision };
+      assert.equal(
+        (
+          await fetch(app.origin + '/api/' + route, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(followUp),
+          })
+        ).status,
+        401,
+      );
+      assert.equal((await api(route, followUp)).history[0].note, 'Called');
+      await api(route, followUp, 409);
+      const catalogue = JSON.stringify(await api('vehicles'));
+      for (const secret of [
+        'Demo Customer',
+        receipt.reference,
+        '9000000000',
+        'Called',
+        'owner_paise',
+        'commission',
+        'PRIVATE_RC',
+      ])
+        assert.ok(!catalogue.includes(secret));
+      await exercise(t, api, id, item.id, bytes, app.origin);
+      d = await api(path);
+      await action('inactive');
+      await api('enquiries', { ...vehicleQuery, data: { ...vehicleQuery.data, message: 'Changed' } }, 409);
+      await blocked();
+    },
+  );
   await t.test('Archive allows document removal', async () => {
     await action('archived');
     await action('delete_documents', { confirmed: true });

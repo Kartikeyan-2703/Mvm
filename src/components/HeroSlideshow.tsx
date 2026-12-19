@@ -22,7 +22,7 @@ const motionQuery = '(prefers-reduced-motion: reduce)';
 const interval = 6500;
 const fadeDuration = 1350;
 
-export function HeroSlideshow() {
+export function HeroSlideshow({image}:{image?:string}) {
   const [active, setActive] = useState(0);
   const [offset, setOffset] = useState(1);
   const [paused, setPaused] = useState(() => window.matchMedia(motionQuery).matches);
@@ -84,8 +84,8 @@ export function HeroSlideshow() {
               '--tablet-focus': tablet,
               '--mobile-focus': mobile,
             } as CSSProperties}>
-            <img className="hero-extension" data-high-sign={highSign} src={src} alt="" />
-            <img className="hero-photo" src={src} alt=""
+            <img className="hero-extension" data-high-sign={highSign} src={index===0&&image?image:src} alt="" />
+            <img className="hero-photo" src={index===0&&image?image:src} alt=""
               fetchPriority={index === active ? 'high' : 'low'}
               onError={index === active && active < slides.length - 1
                 ? () => setActive(active + 1) : undefined}

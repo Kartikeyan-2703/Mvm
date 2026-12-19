@@ -5,10 +5,11 @@ import type { Vehicle } from '../data/marketplaceData';
 
 interface VehicleCardProps {
   vehicle: Vehicle & {headline?: string};
+  estimatedRent?: number;
   badgeTone?: 'success' | 'accent';
 }
 
-export function VehicleCard({ vehicle }: VehicleCardProps) {
+export function VehicleCard({ vehicle, estimatedRent }: VehicleCardProps) {
   const [isFavorited, setIsFavorited] = useState(false);
 
   const handleToggleFavorite = (e: MouseEvent<HTMLButtonElement>) => {
@@ -30,7 +31,7 @@ export function VehicleCard({ vehicle }: VehicleCardProps) {
           className="absolute top-3 left-3 bg-[#EAF5D8] text-[#18221D] border border-[#D4E7BA]/80 font-semibold px-3 py-1 rounded-full text-label-sm shadow-sm"
           data-design-text-token="label-sm"
         >
-          {vehicle.type}
+          {vehicle.type}{vehicle.availableFrom==='Unavailable'?' · Unavailable':''}
         </span>
         <button
           type="button"
@@ -74,6 +75,11 @@ export function VehicleCard({ vehicle }: VehicleCardProps) {
             {vehicle.highlights}
           </p>
         </div>
+        {estimatedRent !== undefined && Number.isFinite(estimatedRent) && (
+          <p className="text-primary text-body-md font-semibold">
+            Estimated rent ₹{estimatedRent.toLocaleString('en-IN')}
+          </p>
+        )}
         <footer className="pt-2.5 border-t border-outline-variant flex items-center justify-between gap-2">
           <div>
             <p className="font-headline text-title-lg text-on-surface tabular-nums" data-design-text-token="title-lg">

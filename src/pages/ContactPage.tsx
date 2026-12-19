@@ -1,3 +1,4 @@
+import { useDirectory } from '../services/directory';
 import { choices } from '../../shared/enquiries';
 import { EnquiryForm } from '../components/EnquiryForm';
 import { Navbar } from '../components/Navbar';
@@ -5,6 +6,7 @@ import { Footer } from '../components/Footer';
 import { useLocationContext } from '../context/locationContextStore';
 
 export function ContactPage() {
+  const dir = useDirectory();
   const { selectedCity } = useLocationContext();
 
   return (
@@ -46,6 +48,16 @@ export function ContactPage() {
               request, include your reference number. Keep private documents and edit links out of your
               message.
             </p>
+            {dir?.content.Contact && <p className="my-3 whitespace-pre-wrap">{dir.content.Contact.text}</p>}
+            {Object.values(dir?.contact || {}).map((v, i) => (
+              <p key={i}>{v}</p>
+            ))}
+            {dir?.content.FAQ && (
+              <>
+                <h2 className="mt-4 font-headline">FAQ</h2>
+                <p className="whitespace-pre-wrap">{dir.content.FAQ.text}</p>
+              </>
+            )}
           </aside>
           {/* Enquiry Form */}
           <div className="lg:col-span-7 bg-surface rounded-xl border border-outline-variant shadow-sm p-4 sm:p-5">

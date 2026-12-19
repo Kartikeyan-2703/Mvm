@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { documentTypes, uploads } from '../../../shared/listingValidation';
-import { caption } from './model';
+import { ListingDropdown } from './ListingDropdown';
 import type { useAttachments } from './attachments';
 
 export function Uploads({
@@ -122,17 +122,13 @@ export function Uploads({
                       <>
                         <label>
                           Document type
-                          <select
+                          <ListingDropdown
+                            field="document_type"
+                            placeholder="Select document type"
+                            options={documentTypes}
                             value={item.document_type}
                             onChange={(e) => files.patch(item.id, { document_type: e.target.value })}
-                          >
-                            <option value="">Select type</option>
-                            {documentTypes.map((t) => (
-                              <option key={t} value={t}>
-                                {caption(t)}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </label>
                         {attempted && errors[key + '.document_type'] && (
                           <span className="lv-error">Choose a document type.</span>

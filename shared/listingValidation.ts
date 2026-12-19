@@ -40,6 +40,7 @@ export function parsePaise(input: string) {
 export interface ListingRules {
   supportedLocation: (city: string, state?: string) => boolean;
   currentYear: number;
+  equipment?:string[];categories?:string[];minPhotos?:number;maxPhotos?:number;maxBytes?:number;
   allowZeroDeposit?: boolean;
   earliestAvailability?: string;
 }
@@ -94,7 +95,7 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   }
 
   required(v,'vehicle.', ['title','summary','description','pickup_address','defects']);
-  for (const [key, values] of Object.entries(allowed)) check(oneOf(v[key],values),'vehicle.' + key);
+  for (const [key, values] of Object.entries(allowed)) check(oneOf(v[key],key==='category'?rules.categories??values:values),'vehicle.' + key);
   for (const key of ['registration_applicable','operational','electrical','fresh_tank','waste_tank',
     'external_water','exclusions','negotiable','event_use','business_use','delivery','pickup','inspection']) {
     check(typeof v[key] === 'boolean','vehicle.' + key);
@@ -111,7 +112,7 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   for (const key of ['voltage','weight_kg']) if (v[key] != null) check(positive(v[key]),'vehicle.' + key);
   if (v.outlets != null) check(money(v.outlets),'vehicle.outlets');
   if (v.equipment_condition != null) check(oneOf(v.equipment_condition,conditions),'vehicle.equipment_condition');
-  check(choices(v.equipment,equipment),'vehicle.equipment');
+  check(choices(v.equipment,rules.equipment??equipment),'vehicle.equipment');
   check(choices(v.power_sources,sources) &&
     Array.isArray(v.power_sources) && (v.power_sources.length > 0) === v.electrical,'vehicle.power_sources');
   const conditional = {
@@ -148,7 +149,7 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   }
   for (const kind of ['photos','documents'] as const) {
     const files = data[kind] ?? (kind === 'documents' ? [] : undefined);
-    const limits = uploads[kind];
+    const limits = kind==='photos'?{min:rules.minPhotos??uploads.photos.min,max:rules.maxPhotos??uploads.photos.max}:uploads.documents;
     check(Array.isArray(files) && files.length >= limits.min && files.length <= limits.max,kind);
     if (!Array.isArray(files)) continue;
     files.forEach((item, i) => {
@@ -156,7 +157,7 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
       const key = kind + '.' + i;
       const validity = validateFile(kind,file);
       check(validity.type,key + '.type');
-      check(validity.size,key + '.size');
+      check(validity.size&&Number(file.size)<=(rules.maxBytes??uploads.maxBytes),key + '.size');
       if (kind === 'documents') {
         check(oneOf(file.document_type, documentTypes),key + '.document_type');
         if (file.expiry != null) check(validDate(file.expiry),key + '.expiry');

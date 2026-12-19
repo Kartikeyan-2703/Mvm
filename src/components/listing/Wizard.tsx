@@ -1,3 +1,4 @@
+import { useDirectory } from '../../services/directory';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { POPULAR_CITIES } from '../../data/citiesData';
@@ -5,10 +6,14 @@ import { listingService, type Correction } from '../../services/listingService';
 import { unavailable } from '../../services/listingApi';
 import { validateSubmission } from '../../../shared/listingValidation';
 import { answersWithDefaults, headings, normalize, sections, steps, type Answers } from './model';
+import { ListingIcon } from './ListingIcon';
 import { Fields } from './Fields';
 import { Uploads } from './Uploads';
 import { Review } from './Review';
 import { metadata, useAttachments, type Attachment } from './attachments';
+
+const stepIcons = ['person', 'truck', 'tools', 'calendar', 'photo', 'shield'] as const;
+const contactFields = ['owner.full_name', 'owner.mobile', 'owner.whatsapp', 'owner.email'];
 
 const storageKey = 'moveon.listing.v1';
 function readDraft(): Answers {
@@ -33,10 +38,12 @@ export function Wizard({
   edit,
   initialFiles,
   initialAnswers,
+  adminDraft,
 }: {
   edit?: Correction;
   initialFiles?: Attachment[];
   initialAnswers?: Answers;
+  adminDraft?: { id: string; revision: number; save: (answers: Answers) => Promise<void> };
 }) {
   const [raw, setRaw] = useState(() => initialAnswers ?? readDraft());
   const [currentYear] = useState(() => new Date().getFullYear());
@@ -53,14 +60,29 @@ export function Wizard({
   const form = useRef<HTMLFormElement>(null);
   const sending = useRef(false);
   const key = useRef('');
+  const dir = useDirectory();
+  const options = dir?.options.filter((o) => o.visible !== 'no');
+  const categories = options?.filter((o) => o.group === 'category').map((o) => o.name);
+  const equipment = options?.filter((o) => o.group !== 'category').map((o) => o.name);
+  const managed = dir?.cities || [];
+  const available = [...new Set([...cities, ...managed.map((c) => c.name)])].filter(
+    (name) => !managed.some((c) => c.name === name && (!c.active || c.accepts === 'no')),
+  );
+  const states = [...new Set(['Tamil Nadu', ...managed.map((c) => c.state)])];
   const rules = {
+    categories,
+    equipment,
+    minPhotos: dir?.minPhotos,
+    maxPhotos: dir?.maxPhotos,
+    maxBytes: dir ? dir.fileMB * 1048576 : undefined,
     supportedLocation: (city: string, state = 'Tamil Nadu') =>
-      state === 'Tamil Nadu' && cities.some((c) => c.toLowerCase() === city.toLowerCase()),
+      (!state || state === (managed.find((c) => c.name === city)?.state || 'Tamil Nadu')) &&
+      available.some((c) => c.toLowerCase() === city.toLowerCase()),
     currentYear,
   };
   const files = useAttachments(initialFiles);
   const answers = answersWithDefaults(raw);
-  const pages = sections(answers, cities);
+  const pages = sections(answers, available, categories, equipment, states);
   const fields = pages.map((p) => p.flatMap((s) => s.fields));
   const values = normalize(fields.flat(), answers);
   const payload = {
@@ -98,7 +120,7 @@ export function Wizard({
     setRaw(next);
     setError('');
     // Files and consent decisions must be selected again after reload.
-    if (edit || path.startsWith('consents.')) return;
+    if (adminDraft || edit || path.startsWith('consents.')) return;
     try {
       const draft = Object.fromEntries(Object.entries(next).filter(([k]) => !k.startsWith('consents.')));
       localStorage.setItem(storageKey, JSON.stringify(draft));
@@ -147,9 +169,15 @@ export function Wizard({
     setBusy(true);
     try {
       key.current ||= crypto.randomUUID();
-      const result = await listingService.submit(payload, key.current, await files.session(), edit);
+      const result = await listingService.submit(
+        payload,
+        key.current,
+        await files.session(),
+        edit,
+        adminDraft,
+      );
       try {
-        if (!edit) localStorage.removeItem(storageKey);
+        if (!edit && !adminDraft) localStorage.removeItem(storageKey);
         setSaved(true);
       } catch {
         setSaved(false);
@@ -165,6 +193,10 @@ export function Wizard({
       setBusy(false);
     }
   }
+  const title = !edit && step === 0 ? 'Owner Information' : steps[step];
+  const visibleSections = pages[step];
+  const [contact, ...address] = visibleSections;
+  const showOwner = !edit && step === 0;
   const props = { correcting: !!edit, answers, set, errors: attempt ? validation : {} };
   return (
     <div id="listing" tabIndex={-1}>
@@ -187,14 +219,34 @@ export function Wizard({
         </div>
       ) : (
         <>
+          {adminDraft && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await adminDraft.save(
+                    Object.fromEntries(Object.entries(raw).filter(([k]) => !k.startsWith('consents.'))),
+                  );
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Save answers and exit · Reattach files on return
+            </button>
+          )}
           <div className="lv-progress">
-            <div>
+            <div aria-live="polite">
               <span>
-                Step {step + 1} of {steps.length} · {steps[step]}
+                Step {step + 1} of {steps.length} · {title}
               </span>
               <span>{Math.round(((step + 1) / steps.length) * 100)}%</span>
             </div>
-            <ol>
+            <ol aria-label="Registration steps">
               {steps.map((name, i) => (
                 <li key={name} aria-current={step === i ? 'step' : undefined}>
                   <button
@@ -202,6 +254,7 @@ export function Wizard({
                     disabled={busy || (!edit && i >= step)}
                     onClick={() => go(i)}
                     aria-label={name}
+                    title={name}
                   >
                     {name}
                   </button>
@@ -210,13 +263,31 @@ export function Wizard({
             </ol>
           </div>
           <form noValidate ref={form} onSubmit={submit}>
-            <h2>{headings[step]}</h2>
-            <p className="lv-notice" role="status">
-              {edit
-                ? 'You can correct your rental rates. Deposits, taxes and other charges are locked.'
-                : 'Local development · Use sample data only. Files and submissions are saved on this computer.'}
-            </p>
-            {step !== 4 && <p className="lv-muted">* Required fields</p>}
+            {edit ? (
+              <h2>{headings[step]}</h2>
+            ) : (
+              <div className="lv-step-title">
+                <span className="lv-icon">
+                  <ListingIcon name={stepIcons[step]} />
+                </span>
+                <div>
+                  <h2>{title}</h2>
+                  <p>{showOwner ? 'Tell us about yourself to get started.' : headings[step]}</p>
+                </div>
+              </div>
+            )}
+            {edit && (
+              <p className="lv-notice" role="status">
+                You can correct your rental rates. Deposits, taxes and other charges are locked.
+              </p>
+            )}
+            {!edit && (
+              <small className="lv-local">
+                Local preview · Use sample data only. Submissions stay on this computer.{' '}
+                {step !== 4 && '* Required fields'}
+              </small>
+            )}
+            {edit && step !== 4 && <p className="lv-muted">* Required fields</p>}
             {cityError && (step === 0 || step === 3) && (
               <p>
                 Showing saved cities only.{' '}
@@ -231,13 +302,36 @@ export function Wizard({
                 </button>
               </p>
             )}
-            <datalist id="listing-cities">
-              {cities.map((city) => (
-                <option key={city} value={city} />
-              ))}
-            </datalist>
             <fieldset disabled={busy}>
-              <Fields sections={pages[step]} {...props} />
+              {showOwner ? (
+                <>
+                  <Fields
+                    sections={[
+                      { ...contact, fields: contact.fields.filter((f) => contactFields.includes(f.path)) },
+                    ]}
+                    {...props}
+                  />
+                  <aside className="lv-verification">
+                    <ListingIcon name="shield" />
+                    <div>
+                      <strong>Admin Verification Notice:</strong> All submitted listings require Moveon admin
+                      verification of ownership and equipment before publication.
+                    </div>
+                  </aside>
+                  <Fields
+                    sections={[
+                      {
+                        title: 'Owner details',
+                        fields: contact.fields.filter((f) => !contactFields.includes(f.path)),
+                      },
+                      ...address,
+                    ]}
+                    {...props}
+                  />
+                </>
+              ) : (
+                <Fields sections={visibleSections} {...props} />
+              )}
               {step === 4 && <Uploads files={files} errors={validation} attempted={attempt} />}
               {step === 5 && (
                 <Review
@@ -281,7 +375,9 @@ export function Wizard({
                       ? 'Return to review'
                       : step === 4
                         ? 'Review listing'
-                        : 'Continue'}{' '}
+                        : edit
+                          ? 'Continue'
+                          : 'Next Step'}{' '}
                 <span aria-hidden="true">→</span>
               </button>
             </div>

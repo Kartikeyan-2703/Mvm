@@ -12,7 +12,7 @@ export interface VehiclePhoto {
 export interface Vehicle {
   id: string;
   title: string;
-  type: 'Food Truck' | 'Food Cart' | 'Food Trailer';
+  type: string;
   city: string;
   locationDetail: string;
   daily: number;
@@ -34,10 +34,16 @@ export interface Vehicle {
   condition: string;
   suitableBusiness: string;
   availableFrom: string;
+  availableFromDate: string;
   preferredDurations: string[];
   specs: VehicleSpec[];
   gallery: VehiclePhoto[];
 }
+
+const immediateAvailability = {
+  availableFrom: 'Immediate (Dec 2026 onwards)',
+  availableFromDate: '2026-12-01',
+};
 
 export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
   {
@@ -65,7 +71,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '14 ft × 7 ft × 7.5 ft',
     condition: 'Excellent (2024 Build)',
     suitableBusiness: 'Burgers, Tacos, Biryani, Café',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly', 'Events'],
     specs: [
       {
@@ -142,7 +148,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '6 ft × 4 ft × 7 ft',
     condition: 'Excellent (2024 Build)',
     suitableBusiness: 'Chaat, Rolls, Momos, Fast Snacks',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: 'Twin commercial LPG burner with wind guard' },
@@ -185,7 +191,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '16 ft × 7.5 ft × 8 ft',
     condition: 'Brand New (2025 Build)',
     suitableBusiness: 'Multi-Cuisine, Biryani, Fried Chicken, Catering',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: '4-burner range, twin deep fryer, salamander grill' },
@@ -230,7 +236,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '7 ft × 4.5 ft × 7 ft',
     condition: 'Excellent (2024 Build)',
     suitableBusiness: 'Specialty Coffee, Bubble Tea, Shakes, Desserts',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Events'],
     specs: [
       { icon: 'kitchen', title: 'Refrigerator', description: '150L glass-door beverage chiller' },
@@ -271,7 +277,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '15 ft × 7 ft × 7.5 ft',
     condition: 'Excellent (2024 Build)',
     suitableBusiness: 'Gourmet Burgers, Wraps, Asian Bowls, Café',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: '36" flat-top griddle + twin basket fryer' },
@@ -314,7 +320,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '12 ft × 6.5 ft × 7.5 ft',
     condition: 'Good (2023 Build)',
     suitableBusiness: 'South Indian Tiffin, Biryani, Catering',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: '3-burner high-pressure commercial LPG range' },
@@ -355,7 +361,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '15 ft × 7 ft × 7.5 ft',
     condition: 'Brand New (2025 Build)',
     suitableBusiness: 'Gourmet Burgers, Artisanal Coffee, Asian Bowls',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: 'Heavy-duty flat griddle + twin commercial fryer' },
@@ -396,7 +402,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '16 ft × 7.5 ft × 8 ft',
     condition: 'Brand New (2025 Build)',
     suitableBusiness: 'Biryani, Shawarma, Kebabs, Catering',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: '4-burner range + commercial shawarma / grill line' },
@@ -436,7 +442,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '7 ft × 4.5 ft × 7 ft',
     condition: 'Excellent (2024 Build)',
     suitableBusiness: 'Specialty Coffee, Matcha, Artisanal Shakes',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'kitchen', title: 'Refrigerator', description: '150L under-counter milk & beverage chiller' },
@@ -476,7 +482,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '16 ft × 7.5 ft × 8 ft',
     condition: 'Brand New (2025 Build)',
     suitableBusiness: 'North Indian Grill, Momos, Gourmet Street Food',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: 'Commercial gas tandoor slot + twin fryer & griddle' },
@@ -516,7 +522,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '6.5 ft × 4 ft × 7 ft',
     condition: 'Excellent (2024 Build)',
     suitableBusiness: 'Rolls, Wada Pav, Momos, Chaats',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: 'Twin high-output commercial burners' },
@@ -555,7 +561,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '14 ft × 7 ft × 7.5 ft',
     condition: 'Brand New (2025 Build)',
     suitableBusiness: 'Coastal Grills, Burgers, Shakes, Café',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly'],
     specs: [
       { icon: 'kitchen', title: 'Refrigerator', description: '150L marine-grade stainless prep chiller' },
@@ -594,7 +600,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '7 ft × 4.5 ft × 7.5 ft',
     condition: 'Excellent (2024 Build)',
     suitableBusiness: 'Dosa, Live Snacks, Beverages, Ice Rolls',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: 'Wide commercial tawa & high-flame burner bay' },
@@ -633,7 +639,7 @@ export const VEHICLES: Vehicle[] = import.meta.env.PROD ? [] : [
     dimensions: '7 ft × 4.5 ft × 7 ft',
     condition: 'Brand New (2025 Build)',
     suitableBusiness: 'Artisanal Rolls, Momos, Cold Brew, Coastal Snacks',
-    availableFrom: 'Immediate (Dec 2026 onwards)',
+    ...immediateAvailability,
     preferredDurations: ['Daily', 'Weekly', 'Monthly', 'Events'],
     specs: [
       { icon: 'skillet', title: 'Cooking Equipment', description: 'Twin high-output commercial LPG burners with wind guard' },

@@ -9,8 +9,14 @@ export async function testAdmin(t, app, password, expire) {
     assert.equal(r.status, 200);
     return r.headers.get('set-cookie').split(';')[0];
   };
-  const a = await login('one'),
-    b = await login('two');
+  const a = await login('one');
+  const staff = await fetch(app.origin + '/api/admin/ops/staff', {
+    method: 'POST',
+    headers: { cookie: a, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: crypto.randomUUID(), name: 'two', super: true }),
+  });
+  password = (await staff.json()).code;
+  const b = await login('two');
   const request = async (path, body, status = 200, cookie = a) => {
     const r = await fetch(app.origin + (path.startsWith('/') ? path : '/api/admin/' + path), {
       headers: { cookie, 'Content-Type': 'application/json' },
@@ -92,6 +98,7 @@ export async function testAdmin(t, app, password, expire) {
     await update(
       'price',
       {
+        reason: 'Incorrect quote test',
         rates: [
           { period: 'daily', quote: true },
           { period: 'event', quote: true },
@@ -100,6 +107,7 @@ export async function testAdmin(t, app, password, expire) {
       422,
     );
     await update('price', {
+      reason: 'Initial check or revised rate',
       rates: [
         { period: 'daily', type: 'fixed', commission: '100', override: '1400', quote: false },
         { period: 'event', quote: true },
@@ -107,6 +115,7 @@ export async function testAdmin(t, app, password, expire) {
     });
     assert.equal(Number(d.rates.find((r) => r.period === 'daily').customer_paise), 140000);
     await update('price', {
+      reason: 'Initial check or revised rate',
       rates: [
         { period: 'daily', type: 'percent', commission: '10', override: '', quote: false },
         { period: 'event', quote: true },

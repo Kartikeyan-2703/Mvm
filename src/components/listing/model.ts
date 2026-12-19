@@ -88,7 +88,13 @@ export interface Section {
   fields: Field[];
   hint?: string;
 }
-export function sections(a: Answers, cities: string[]): Section[][] {
+export function sections(
+  a: Answers,
+  cities: string[],
+  categories = allowed.category,
+  included = equipment,
+  states = ['Tamil Nadu'],
+): Section[][] {
   const f = (
     key: string,
     label: string,
@@ -127,7 +133,7 @@ export function sections(a: Answers, cities: string[]): Section[][] {
       ),
       section('Owner address', [
         f('owner.address', 'Address / locality'),
-        select('owner.state', 'State', ['Tamil Nadu']),
+        select('owner.state', 'State', states),
         f('owner.city', 'City', 'city', cities),
         f('owner.pin', 'PIN code'),
       ]),
@@ -137,7 +143,7 @@ export function sections(a: Answers, cities: string[]): Section[][] {
         'Vehicle details',
         [
           f('title', 'Listing title'),
-          select('category', 'Vehicle category', allowed.category),
+          select('category', 'Vehicle category', categories),
           f('style', 'Style / subcategory', 'text', undefined, true),
           select('condition', 'Vehicle condition', conditions),
           f('summary', 'Short public summary', 'area'),
@@ -172,7 +178,7 @@ export function sections(a: Answers, cities: string[]): Section[][] {
       section(
         'Kitchen & facilities',
         [
-          f('equipment', 'Included equipment', 'multi', equipment, true),
+          f('equipment', 'Included equipment', 'multi', included, true),
           ...(v('equipment')?.includes('serving_window') ? [num('serving_windows', 'Serving windows')] : []),
           select('equipment_condition', 'Equipment condition', conditions, true),
           ...(equipment.some((k) => k.startsWith('other_') && v('equipment')?.includes(k))
@@ -309,4 +315,19 @@ export function normalize(fields: Field[], a: Answers) {
   if (groups.vehicle.delivery === false) groups.vehicle.delivery_charge = 'unavailable';
   for (const key of consentKeys) groups.consents[key] = a['consents.' + key] === 'yes';
   return groups;
+}
+
+export function prefill(edit: import('../../services/listingService').Correction) {
+  const answers: Answers = {};
+  for (const group of ['owner', 'vehicle', 'rates'] as const) {
+    for (const [name, value] of Object.entries(edit[group])) {
+      const path = group + '.' + name;
+      if (path === 'rates.event' && value === 'quote') answers.quote = 'yes';
+      else if (Array.isArray(value)) answers[path] = value;
+      else if (typeof value === 'boolean') answers[path] = value ? 'yes' : 'no';
+      else if (group === 'rates' || name.endsWith('_paise')) answers[path] = String(Number(value) / 100);
+      else answers[path] = String(value);
+    }
+  }
+  return answers;
 }

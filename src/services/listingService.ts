@@ -60,11 +60,17 @@ export const listingService = {
       throw Error('Unable to load the saved photos. Refresh your private link.');
     return r.blob();
   },
-  async submit(data: unknown, key: string, session: string, edit?: Correction) {
+  async submit(
+    data: unknown,
+    key: string,
+    session: string,
+    edit?: Correction,
+    draft?: { id: string; revision: number },
+  ) {
     const turnstile = await challenge('submit_listing');
     const result = await post<{ reference: string }>(
-      edit ? 'corrections/' + edit.id + '/submit' : 'listings',
-      { data, turnstile, ...(edit && { token: edit.token, revision: edit.revision }) },
+      edit ? 'corrections/' + edit.id + '/submit' : draft ? 'admin/submit-draft' : 'listings',
+      { data, turnstile, draft, ...(edit && { token: edit.token, revision: edit.revision }) },
       session,
       key,
     );

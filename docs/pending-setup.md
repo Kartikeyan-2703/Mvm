@@ -33,3 +33,10 @@ Everything below is pending. Continue local work without accounts or keys. Produ
 - [ ] Implement and test the live service adapters, Lambda API and scheduled cleanup with isolated staging data. The current runtime is deliberately local. Check admin identity, access logs, Turnstile customer_enquiry checks and limits across instances.
 - [ ] Verify Cloudflare hosting, domain, HTTPS, backup restore, error monitoring, billing alerts and live end-to-end tests before enabling real submissions.
 - [ ] Confirm the business contact channels, naming, commercial rules, retention, consent versions, FAQs and final terms and privacy notices. The local draft must not be treated as approved policy.
+
+## Admin operations rollout
+
+- [ ] Verify migration 007, concurrent reservations, report performance and recovery on a Neon development branch.
+- [ ] Test Cognito identity mapping, immediate permission revocation, private evidence access and audit logs in staging.
+- [ ] Verify scheduled reminder checks, real email delivery, retry and recipient permissions. Local email is recorded as Not sent.
+- [ ] Confirm rental periods, rounding, commission defaults, cancellation calculations and handover rules with Moveon before live use.

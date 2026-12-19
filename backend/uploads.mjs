@@ -43,7 +43,13 @@ export function createUploads(db, storage, challenge) {
       400,
       'Invalid filename.',
     );
-    ensure(file.size <= uploads.maxBytes, 413, 'The file exceeds the upload limit.');
+    const config = (await db.query("SELECT data FROM moveon.operations WHERE section='settings'")).rows[0]
+      ?.data;
+    ensure(
+      file.size <= Math.min(uploads.maxBytes, Number(config?.fileMB || 10) * 1048576),
+      413,
+      'The file exceeds the upload limit.',
+    );
     const valid = validateFile(file.kind, file);
     ensure(valid.type && valid.size, 422, 'Unsupported file type or size.');
     return db.transaction(async (tx) => {

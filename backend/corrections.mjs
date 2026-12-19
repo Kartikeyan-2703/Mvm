@@ -1,3 +1,4 @@
+import { directory, listingRules } from './directory.mjs';
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
 import { lockedTerms } from '../shared/corrections.ts';
@@ -12,7 +13,7 @@ export async function issueLink(q, id, admin, ratesOnly = false) {
     id,
   );
   await q(
-    "INSERT INTO moveon.edit_tokens(token_hash,listing_id,issued_by,rates_only,expires_at) VALUES($1,$2,$3,$4,now()+interval '168 hours')",
+    "INSERT INTO moveon.edit_tokens(token_hash,listing_id,issued_by,rates_only,expires_at) VALUES($1,$2,$3,$4,now()+coalesce((SELECT nullif(data->>'linkDays','')::int FROM moveon.operations WHERE section='settings'),7)*interval '1 day')",
     hash(token),
     id,
     admin,
@@ -46,7 +47,7 @@ async function authorize(tx, id, token) {
 
 const activeFiles = ` FROM moveon.files f JOIN moveon.upload_sessions s ON f.session_id=s.id
  WHERE s.listing_id=$1 AND f.deleted_at IS NULL AND f.superseded_at IS NULL`;
-async function answers(tx, id, listing) {
+export async function answers(tx, id, listing) {
   const one = async (sql, param = id) => (await tx.query(sql, [param])).rows[0];
   // PostgreSQL JSON preserves numeric, enum-array and local date values.
   const { data: vehicle } = await one(
@@ -75,7 +76,7 @@ async function answers(tx, id, listing) {
   return { owner, vehicle, rates, photos, documents };
 }
 
-async function reconcile(tx, id, sessionId, prior, data, changes) {
+export async function reconcile(tx, id, sessionId, prior, data, changes) {
   const retained = new Set();
   for (const kind of ['photos', 'documents']) {
     const files = data[kind] ?? [];
@@ -187,7 +188,7 @@ export function ownerCorrections({ db, storage, challenge, cities }) {
       }
       ensure(current.revision === revision, 409, 'This request changed. Reload your link before editing.');
       const active = await session(tx, bearer);
-      validate(data, cities);
+      validate(data, cities, listingRules(await directory(tx), cities));
       ensure(
         lockedTerms.every((k) => (prior.vehicle[k] ?? null) === (data.vehicle[k] ?? null)),
         422,
@@ -232,7 +233,7 @@ export function ownerCorrections({ db, storage, challenge, cities }) {
   };
 }
 
-async function updateRates(tx, id, before, after) {
+export async function updateRates(tx, id, before, after) {
   for (const period of new Set([...Object.keys(before), ...Object.keys(after)])) {
     const old = before[period],
       next = after[period];

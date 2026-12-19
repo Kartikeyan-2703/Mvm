@@ -1,5 +1,11 @@
+import { session } from './uploads.mjs';
+import { vehicleColumns, validate, cityDirectory } from './submissions.mjs';
+import { directory, listingRules } from './directory.mjs';
+import { consentKeys } from '../shared/listingValidation.ts';
+import { rights, operations, context, settings } from './operations.mjs';
+import { safeRemoval } from './rentals.mjs';
 import { inbox } from './enquiries.mjs';
-import { issueLink } from './corrections.mjs';
+import { answers, reconcile, updateRates, issueLink } from './corrections.mjs';
 import { revokeDocuments, finishRemovals } from './retention.mjs';
 import { randomUUID } from 'node:crypto';
 import { ensure } from './errors.mjs';
@@ -22,6 +28,9 @@ async function detail(q, id) {
   const [owner] = await q('SELECT * FROM moveon.owners WHERE id=$1', listing.owner_id);
   return {
     listing,
+    defaults: Object.fromEntries(
+      Object.entries(await settings(q)).filter(([k]) => /^(daily|weekly|monthly|event)/.test(k)),
+    ),
     owner,
     hasDocuments:
       (
@@ -112,6 +121,9 @@ async function change(db, storage, id, admin, body) {
   try {
     result = await db.transaction(async (tx) => {
       const q = query(tx);
+      await context(q, admin, body);
+      if (action === 'archived' || action === 'delete_documents')
+        await safeRemoval(q, id, action === 'delete_documents');
       const [current] = await q('SELECT * FROM moveon.listings WHERE id=$1 FOR UPDATE', id);
       ensure(current, 404);
       ensure(
@@ -129,7 +141,56 @@ async function change(db, storage, id, admin, body) {
           JSON.stringify(data),
         );
       let editToken;
-      if (action === 'rate_link') {
+      if (action === 'specifications') {
+        ensure(
+          current.status !== 'archived' && typeof reason === 'string' && reason.trim(),
+          422,
+          'Give the reason for this edit.',
+        );
+        const prior = await answers(tx, id, { respondent: current.owner_id });
+        const data = {
+          ...body.data,
+          owner: prior.owner,
+          consents: Object.fromEntries(consentKeys.map((k) => [k, true])),
+        };
+        const rules = listingRules(await directory(tx), await cityDirectory());
+        const supported = rules.supportedLocation;
+        rules.supportedLocation = (name, state) =>
+          name === prior.owner.city || name === prior.vehicle.city || supported(name, state);
+        rules.categories.push(current.category);
+        rules.equipment.push(...current.equipment);
+        validate(data, new Set(), rules);
+        checkCopy({ ...data.vehicle });
+        const changed = [];
+        const active = await session(tx, body.session);
+        await reconcile(tx, id, active.id, prior, data, changed);
+        ensure(
+          !changed.includes('photos') || current.status !== 'published',
+          409,
+          'Unpublish before replacing public photos.',
+        );
+        await updateRates(tx, id, prior.rates, data.rates);
+        const review =
+          changed.includes('documents') ||
+          current.category !== data.vehicle.category ||
+          current.ownership !== data.vehicle.ownership;
+        const columns = vehicleColumns.map(
+          (k, i) => k + '=$' + (i + 3) + (k === 'preferred_periods' ? '::text[]::moveon.period[]' : ''),
+        );
+        await q(
+          'UPDATE moveon.listings SET review_required=review_required OR $2,' +
+            columns.join(',') +
+            ' WHERE id=$1',
+          id,
+          review,
+          ...vehicleColumns.map((k) => data.vehicle[k] ?? null),
+        );
+        await audit('Edited specifications', { reason, changed });
+      } else if (action === 'recheck') {
+        ensure(current.review_required, 422);
+        await q('UPDATE moveon.listings SET review_required=false WHERE id=$1', id);
+        await audit('Rechecked ownership, category and documents', admin);
+      } else if (action === 'rate_link') {
         ensure(
           ['approved', 'published', 'inactive'].includes(current.status),
           422,
@@ -143,6 +204,19 @@ async function change(db, storage, id, admin, body) {
         ensure(current.status === 'more_info_required', 422, 'Request more information first.');
         editToken = await issueLink(q, id, admin);
         await audit('Replaced private link', 'Previous link cancelled');
+      } else if (action === 'photo_order') {
+        const photos = d.files.filter((f) => f.kind === 'photo');
+        const order = body.order;
+        ensure(
+          current.status !== 'archived' &&
+            Array.isArray(order) &&
+            order.length === photos.length &&
+            photos.every((f) => order.includes(f.id)),
+          422,
+        );
+        for (const [i, file] of order.entries())
+          await q('UPDATE moveon.files SET position=$2,cover=$3 WHERE id=$1', file, i, i === 0);
+        await audit('Updated cover and order', order);
       } else if (action === 'note') {
         ensure(typeof body.note === 'string' && body.note.trim(), 422, 'Enter a note.');
         await q(
@@ -158,7 +232,7 @@ async function change(db, storage, id, admin, body) {
           422,
         );
         await q(
-          'UPDATE moveon.listings SET respondent_id=coalesce(respondent_id,owner_id),owner_id=$2 WHERE id=$1',
+          'UPDATE moveon.listings SET respondent_id=coalesce(respondent_id,owner_id),owner_id=$2,review_required=true WHERE id=$1',
           id,
           body.owner,
         );
@@ -186,13 +260,33 @@ async function change(db, storage, id, admin, body) {
           422,
           'Approve before pricing.',
         );
+        ensure(
+          typeof reason === 'string' && reason.trim(),
+          422,
+          'Enter the reason for this pricing decision.',
+        );
         await price(q, id, d.rates, body.rates);
-        await audit('Reviewed prices', body.rates);
+        await audit('Reviewed prices', { reason, rates: body.rates });
       } else {
         ensure(d.transitions.includes(action), 422, 'This change is unavailable.');
         if (['rejected', 'more_info_required'].includes(action))
           ensure(typeof reason === 'string' && reason.trim(), 422, 'Give a reason for this decision.');
         if (action === 'published') {
+          ensure(
+            (
+              await q(
+                "SELECT id FROM moveon.owners WHERE id=$1 AND account='active' FOR SHARE",
+                current.owner_id,
+              )
+            ).length,
+            409,
+            'Owner account is restricted or inactive.',
+          );
+          ensure(
+            !current.review_required || !current.first_published_at,
+            409,
+            'Recheck changed details first.',
+          );
           checkCopy(current);
           ensure(
             d.rates.every(
@@ -239,7 +333,7 @@ async function change(db, storage, id, admin, body) {
         await q('SELECT moveon.transition($1,$2,$3,$4)', id, action, admin, reason || null);
         if (action === 'more_info_required') editToken = await issueLink(q, id, admin);
       }
-      await q('UPDATE moveon.listings SET revision=revision+1 WHERE id=$1', id);
+      await q('UPDATE moveon.listings SET updated_at=now(),revision=revision+1 WHERE id=$1', id);
       return { ...(await detail(q, id)), editToken };
     });
   } catch (e) {
@@ -261,7 +355,10 @@ export function marketplace({ db, storage, auth, json }) {
       res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
       return bytes;
     }
-    if (get && url === '/api/vehicles') return q('SELECT * FROM moveon.catalogue');
+    if (get && url === '/api/vehicles')
+      return q(
+        "SELECT v.*,l.featured,EXISTS(SELECT 1 FROM moveon.operations WHERE listing_id=v.id AND status='active' AND data->>'end'<to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD')) OR EXISTS(SELECT 1 FROM moveon.reserved_days WHERE listing_id=v.id AND day=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (expires IS NULL OR expires>now())) AS unavailable FROM moveon.catalogue v JOIN moveon.listings l USING(id) ORDER BY l.featured NULLS LAST,l.submitted_at DESC",
+      );
     if (get && url.startsWith('/api/vehicles/photos/')) {
       const key = url.split('/').at(-1);
       ensure(
@@ -275,11 +372,42 @@ export function marketplace({ db, storage, auth, json }) {
     const user = await auth.authenticate(req);
     const { admin } = user;
     const path = url.slice('/api/admin/'.length);
+    const p = await rights(q, admin);
+    if (path.startsWith('ops/')) {
+      const [route, params] = path.slice(4).split('?');
+      ensure(get || method === 'POST', 405);
+      return operations(
+        db,
+        auth,
+        user,
+        route,
+        get ? undefined : await json(req),
+        Object.fromEntries(new URLSearchParams(params)),
+        res,
+      );
+    }
+    if (!['me', 'logout'].includes(path)) {
+      const permission = path.startsWith('enquiries')
+        ? 'enquiries'
+        : /^(links|documents)\//.test(path)
+          ? 'documents'
+          : 'vehicles';
+      ensure(p.includes(permission), 403, 'Permission denied.');
+      if (permission === 'documents') ensure(p.includes('vehicles'), 403);
+      if (path.startsWith('requests/'))
+        ensure(
+          p.includes('finance') && p.includes('owners'),
+          403,
+          'Vehicle review requires owner and finance access.',
+        );
+    }
     if (path === 'enquiries' && get) return inbox(db, admin);
     if (/^enquiries\/[a-f0-9-]{36}$/.test(path) && (get || method === 'POST'))
       return inbox(db, admin, path.split('/')[1], get ? undefined : await json(req));
     if (get && path === 'me') return { admin };
     if (method === 'POST' && path === 'logout') return auth.logout(req, res);
+    if (get && path === 'enquiries/count')
+      return (await q("SELECT count(*)::int AS count FROM moveon.enquiries WHERE status='new'"))[0];
     if (get && path === 'requests')
       return q(`SELECT l.id,l.title,l.category,l.status,l.city,l.reference,l.submitted_at,o.full_name,
  (SELECT f.id FROM moveon.files f JOIN moveon.upload_sessions s ON s.id=f.session_id WHERE s.listing_id=l.id AND f.superseded_at IS NULL AND f.cover LIMIT 1) AS photo
@@ -326,8 +454,27 @@ export function marketplace({ db, storage, auth, json }) {
       ensure(photo, 404);
       return image(await storage.read(photo.processed_key));
     }
+    if (kind === 'specifications' && get) {
+      ensure(
+        ['owners', 'vehicles', 'finance', 'documents'].every((k) => p.includes(k)),
+        403,
+      );
+      return db.transaction(async (tx) => {
+        const [l] = await query(tx)(
+          'SELECT owner_id AS respondent,revision FROM moveon.listings WHERE id=$1',
+          key,
+        );
+        ensure(l, 404);
+        return { ...(await answers(tx, key, l)), revision: l.revision };
+      });
+    }
     if (kind === 'requests' && get) return db.transaction((tx) => detail(query(tx), key));
-    if (kind === 'requests' && method === 'POST') return change(db, storage, key, admin, await json(req));
+    if (kind === 'requests' && method === 'POST') {
+      const body = await json(req);
+      if (['specifications', 'delete_documents', 'recheck'].includes(body.action))
+        ensure(p.includes('documents'), 403);
+      return change(db, storage, key, admin, body);
+    }
     ensure(false, 404);
   };
 }

@@ -1,3 +1,4 @@
+import {useDirectory} from '../services/directory'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { POPULAR_CITIES } from '../data/citiesData';
 import { useLocationContext } from '../context/locationContextStore';
@@ -11,6 +12,7 @@ import {
 import { CityLandmarkIcon } from './icons/CityLandmarkIcons';
 
 function LocationModalDialog() {
+ const dir=useDirectory()
   const {
     selectedCity,
     selectCity,
@@ -126,14 +128,16 @@ function LocationModalDialog() {
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredPopularCities = useMemo(() => {
-    if (!normalizedQuery) return POPULAR_CITIES;
-    return POPULAR_CITIES.filter(
+   const popular=POPULAR_CITIES.filter(c=>!dir?.cities.some(x=>x.name===c.name&&!x.active))
+   const cities=[...popular,...(dir?.cities||[]).filter(c=>c.active&&!popular.some(p=>p.name===c.name)).map(c=>({...c,landmarkId:'generic' as const,id:c.name,aliases:[]}))]
+   if(!normalizedQuery)return cities
+   return cities.filter(
       (city) =>
         city.name.toLowerCase().includes(normalizedQuery) ||
         city.state.toLowerCase().includes(normalizedQuery) ||
         city.aliases?.some((alias) => alias.toLowerCase().includes(normalizedQuery)),
     );
-  }, [normalizedQuery]);
+  }, [normalizedQuery,dir]);
 
   const searchResultsGroupedByState = useMemo(() => {
     if (normalizedQuery.length < 2 || allCities.length === 0) return [];
@@ -144,7 +148,7 @@ function LocationModalDialog() {
         (entry) =>
           (entry.name.toLowerCase().includes(normalizedQuery) ||
             entry.stateName.toLowerCase().includes(normalizedQuery)) &&
-          !popularNames.has(entry.name.toLowerCase()),
+          !popularNames.has(entry.name.toLowerCase())&&!dir?.cities.some(c=>c.name===entry.name),
       )
       .slice(0, 80);
 
@@ -163,7 +167,7 @@ function LocationModalDialog() {
     }
 
     return Array.from(grouped.values()).sort((a, b) => a.stateName.localeCompare(b.stateName));
-  }, [allCities, normalizedQuery]);
+  }, [allCities, normalizedQuery,dir]);
 
   return (
     <div
@@ -443,7 +447,7 @@ function LocationModalDialog() {
                   <div className="flex flex-col gap-2">
                     {states.map((state) => {
                       const isExpanded = expandedStateCode === state.iso2;
-                      const stateCities = stateCitiesMap[state.iso2];
+                      const stateCities = stateCitiesMap[state.iso2]?.filter(x=>!dir?.cities.some(c=>c.name===x.name&&!c.active));
                       const isStateLoading = loadingStateCode === state.iso2;
 
                       return (

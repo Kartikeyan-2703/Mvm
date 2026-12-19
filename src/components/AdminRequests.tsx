@@ -1,4 +1,4 @@
-import {RequestAccess} from './RequestAccess';
+import { RequestAccess } from './RequestAccess';
 import { useState, useEffect, type ReactNode } from 'react';
 import { admin, human, money, type Detail, type Row } from '../services/admin';
 import { calculatePrice } from '../../shared/pricing';
@@ -77,11 +77,14 @@ const statuses = ['submitted', ...Object.keys(labels)];
 type Save = (action: string, extra?: Record<string, unknown>) => void;
 
 function Pricing({ detail, save }: { detail: Detail; save: Save }) {
+  const [pricingReason, setPricingReason] = useState('');
   const [rates, setRates] = useState(() =>
     detail.rates.map((r) => {
-      const type = r.commission_type || 'percent';
+      const type = r.commission_type || detail.defaults?.[r.period + 'Rule'] || 'percent';
       const commission =
-        r.commission_value == null ? '' : String(Number(r.commission_value) / (type === 'fixed' ? 100 : 1));
+        r.commission_value == null
+          ? detail.defaults?.[r.period] || ''
+          : String(Number(r.commission_value) / (type === 'fixed' ? 100 : 1));
       const price = calculatePrice(Number(r.owner_paise), type, commission);
       return {
         period: r.period,
@@ -110,7 +113,14 @@ function Pricing({ detail, save }: { detail: Detail; save: Save }) {
             <div>
               <b>{human(r.period)} · Owner rate</b>
               <h2>{money(orig.owner_paise)}</h2>
-              {orig.needs_recheck && <strong>Recheck required{orig.customer_paise!=null?' · Current customer price ₹'+Number(orig.customer_paise)/100:''}</strong>}
+              {orig.needs_recheck && (
+                <strong>
+                  Recheck required
+                  {orig.customer_paise != null
+                    ? ' · Current customer price ₹' + Number(orig.customer_paise) / 100
+                    : ''}
+                </strong>
+              )}
             </div>
             <div>
               <b>Commission</b>
@@ -165,9 +175,19 @@ function Pricing({ detail, save }: { detail: Detail; save: Save }) {
         );
       })}
       {allowed ? (
-        <button className="solid" onClick={() => save('price', { rates })}>
-          Save pricing
-        </button>
+        <>
+          <label className="block">
+            Pricing reason
+            <input value={pricingReason} onChange={(e) => setPricingReason(e.target.value)} required />
+          </label>
+          <button
+            disabled={!pricingReason.trim()}
+            className="solid"
+            onClick={() => save('price', { rates, reason: pricingReason })}
+          >
+            Save pricing
+          </button>
+        </>
       ) : (
         <p>Pricing is available after approval.</p>
       )}
@@ -231,7 +251,7 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
   }
   return (
     <>
-      <RequestAccess key={l.revision} detail={d} save={save}/>
+      <RequestAccess key={l.revision} detail={d} save={save} />
       <div className="flex flex-wrap gap-2 my-4">
         {['Details', 'Pricing', 'Notes & history', 'Edit details'].map((v) => (
           <button key={v} className={tab === v ? 'solid' : ''} onClick={() => setTab(v)}>
@@ -244,6 +264,11 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
           <>
             <section className="rq-box">
               <h2>Vehicle photos</h2>
+              {l.review_required && (
+                <button onClick={() => save('recheck')}>
+                  Confirm ownership, category and documents rechecked
+                </button>
+              )}
               <p>
                 Check photos and public text for personal information before publishing. Only selected photos
                 will be published.
@@ -269,6 +294,23 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
                         }
                       />{' '}
                       Approve photo {f.cover ? '· Cover' : ''}
+                      {!f.cover && l.status !== 'archived' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            save('photo_order', {
+                              order: [
+                                f.id,
+                                ...d.files
+                                  .filter((x) => x.kind === 'photo' && x.id !== f.id)
+                                  .map((x) => x.id),
+                              ],
+                            })
+                          }
+                        >
+                          Move to cover
+                        </button>
+                      )}
                     </label>
                   ))}
               </div>
@@ -299,7 +341,8 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
                 <p>Private links expire after five minutes. Each view is recorded.</p>
                 {documents.map((f) => (
                   <button className="my-2" key={f.id} onClick={() => open(f.id)}>
-                    {human(f.document_type)} · {f.display_name} ↗ {f.expiry?.slice(0, 10)}
+                    {human(f.document_type)} · {f.display_name} ↗ {f.expiry?.slice(0, 10)}{' '}
+                    {f.expiry && new Date(f.expiry) < new Date() ? 'Expired' : ''}
                   </button>
                 ))}
                 <h3>Missing · optional at submission</h3>
@@ -357,7 +400,8 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
             <h3>Full history</h3>
             {d.history.map((h, i) => (
               <div key={i} className="py-3 border-t">
-                <b>{human(h.action)}</b> · {h.admin_id || 'Owner'} · {new Date(h.time).toLocaleString()}
+                <b>{human(h.action)}</b> · {h.admin_id || 'Owner'} ·{' '}
+                {new Date(h.time).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                 <p>{h.note}</p>
               </div>
             ))}
@@ -394,8 +438,12 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
     </>
   );
 }
-export function AdminRequests() {
+export function AdminRequests({ initialId }: { initialId?: string } = {}) {
   const [rows, setRows] = useState<Row[]>([]);
+  const [count, setCount] = useState(0);
+  const [page, setPage] = useState(0);
+  const [cities, setCities] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
   const [messages, setMessages] = useState<{ id: string; listing_id: string; read_at: string }[]>([]);
   const [filters, setFilters] = useState({ status: '', city: '', category: '' });
   const [search, setSearch] = useState('');
@@ -403,6 +451,8 @@ export function AdminRequests() {
   const [error, setError] = useState('');
   const [detail, setDetail] = useState<Detail>();
   const [notice, setNotice] = useState('');
+  const url = 'ops/fleet?' + new URLSearchParams({ ...filters, search, page: String(page) });
+  type Result = { count: number; rows: Row[]; choices: Record<string, { id: string }[]> };
   async function load(id?: string, body?: object) {
     setBusy(true);
     setError('');
@@ -413,9 +463,11 @@ export function AdminRequests() {
         for (const m of messages.filter((v) => v.listing_id === id && !v.read_at))
           await admin('read/' + m.id, {});
       setDetail(result);
-      setRows(await admin<Row[]>('requests'));
+      const resultPage = await admin<Result>(url);
+      setRows(resultPage.rows);
+      setCount(resultPage.count);
       setMessages(await admin<typeof messages>('notifications'));
-      if (body && result?.editToken) window.scrollTo(0,0);
+      if (body && result?.editToken) window.scrollTo(0, 0);
       if (body) setNotice('Saved');
     } catch (e) {
       setError((e as Error).message);
@@ -425,10 +477,18 @@ export function AdminRequests() {
   }
   useEffect(() => {
     let live = true;
-    Promise.all([admin<Row[]>('requests'), admin<typeof messages>('notifications')])
-      .then(([list, notes]) => {
+    Promise.all([
+      admin<Result>(url),
+      admin<typeof messages>('notifications'),
+      initialId ? admin<Detail>('requests/' + initialId) : undefined,
+    ])
+      .then(([list, notes, initial]) => {
         if (live) {
-          setRows(list);
+          setDetail(initial);
+          setRows(list.rows);
+          setCount(list.count);
+          setCities(list.choices.city.map((c) => c.id));
+          setCategories(list.choices.category.map((c) => c.id));
           setMessages(notes);
         }
       })
@@ -441,15 +501,8 @@ export function AdminRequests() {
     return () => {
       live = false;
     };
-  }, []);
-  const shown = rows.filter(
-    (r) =>
-      Object.entries(filters).every(([k, v]) => !v || r[k as keyof Row] === v) &&
-      [r.reference, r.title, r.full_name, r.city]
-        .join(' ')
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
-  );
+  }, [initialId, url]);
+  const shown = rows;
   const unread = messages.filter((m) => !m.read_at);
   return (
     <fieldset className="requests min-w-0" disabled={busy}>
@@ -496,7 +549,10 @@ export function AdminRequests() {
                 <input
                   placeholder="Vehicle, owner or reference"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setPage(0);
+                    setSearch(e.target.value);
+                  }}
                 />
               </label>
               {(['status', 'city', 'category'] as const).map((k) => (
@@ -504,10 +560,13 @@ export function AdminRequests() {
                   {human(k)}
                   <select
                     value={filters[k]}
-                    onChange={(e) => setFilters({ ...filters, [k]: e.target.value })}
+                    onChange={(e) => {
+                      setPage(0);
+                      setFilters({ ...filters, [k]: e.target.value });
+                    }}
                   >
                     <option value="">All</option>
-                    {(k === 'status' ? statuses : [...new Set(rows.map((r) => r[k]))]).map((v) => (
+                    {(k === 'status' ? statuses : k === 'city' ? cities : categories).map((v) => (
                       <option key={v} value={v}>
                         {human(v)}
                       </option>
@@ -516,7 +575,7 @@ export function AdminRequests() {
                 </label>
               ))}
             </div>
-            <p>{shown.length} requests · Newest first</p>
+            <p>{count} requests · Newest first</p>
             {shown.map((r) => (
               <div key={r.id} className="rq-row">
                 <div className="flex items-center gap-3">
@@ -537,7 +596,8 @@ export function AdminRequests() {
                 <div>
                   {r.full_name}
                   <p>
-                    {r.city} · {new Date(r.submitted_at).toLocaleDateString('en-IN')}
+                    {r.city} ·{' '}
+                    {new Date(r.submitted_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
                   </p>
                 </div>
                 <span className="rq-chip">
@@ -547,6 +607,16 @@ export function AdminRequests() {
                 <button onClick={() => load(r.id)}>Open request →</button>
               </div>
             ))}
+            {count > 15 && (
+              <div className="flex gap-2">
+                <button disabled={!page} onClick={() => setPage(page - 1)}>
+                  Previous
+                </button>
+                <button disabled={15 * (page + 1) >= count} onClick={() => setPage(page + 1)}>
+                  Next
+                </button>
+              </div>
+            )}
             {!busy && !shown.length && <p>No matching listing requests.</p>}
           </div>
         </>

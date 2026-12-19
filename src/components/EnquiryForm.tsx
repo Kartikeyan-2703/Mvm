@@ -79,6 +79,22 @@ export function EnquiryForm({
   return (
     <form id={id} className={className} onSubmit={send} aria-busy={busy}>
       {children}
+      {source === 'event' && (
+        <label>
+          Event end date
+          <input className="block w-full rounded-xl border-outline-variant" type="date" name="end" required />
+        </label>
+      )}
+      {source !== 'contact' && (
+        <label>
+          Email (optional)
+          <input className="block w-full rounded-xl border-outline-variant" type="email" name="email" />
+        </label>
+      )}
+      <label className="col-span-full flex gap-2 items-center text-sm">
+        <input type="checkbox" required name="consent" value="yes" className="rounded text-primary" />I agree
+        to be contacted about this enquiry.
+      </label>
       <div className="col-span-full flex flex-col gap-3">
         <p className="text-label-sm text-on-surface-variant">
           {localListing

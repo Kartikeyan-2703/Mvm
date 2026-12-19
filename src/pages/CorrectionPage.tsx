@@ -4,24 +4,11 @@ import { listingService, type Correction, type RateCorrection } from '../service
 import { parsePaise } from '../../shared/listingValidation';
 import { Navbar } from '../components/Navbar';
 import { Wizard } from '../components/listing/Wizard';
-import type { Answers } from '../components/listing/model';
+
 import type { Attachment } from '../components/listing/attachments';
 import '../components/listing/listing.css';
 
-function prefill(edit: Correction) {
-  const answers: Answers = {};
-  for (const group of ['owner', 'vehicle', 'rates'] as const) {
-    for (const [name, value] of Object.entries(edit[group])) {
-      const path = group + '.' + name;
-      if (path === 'rates.event' && value === 'quote') answers.quote = 'yes';
-      else if (Array.isArray(value)) answers[path] = value;
-      else if (typeof value === 'boolean') answers[path] = value ? 'yes' : 'no';
-      else if (group === 'rates' || name.endsWith('_paise')) answers[path] = String(Number(value) / 100);
-      else answers[path] = String(value);
-    }
-  }
-  return answers;
-}
+import { prefill } from '../components/listing/model';
 
 export function CorrectionPage() {
   const { id = '' } = useParams();

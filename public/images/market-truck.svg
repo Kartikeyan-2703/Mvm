@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 110">
+  <defs>
+    <linearGradient id="body" x2=".1" y2="1"><stop stop-color="#ffdf60"/><stop offset=".32" stop-color="#ffba09"/><stop offset=".74" stop-color="#ffc328"/><stop offset="1" stop-color="#cb7402"/></linearGradient>
+    <linearGradient id="glass" x2="1" y2="1"><stop stop-color="#142729"/><stop offset=".46" stop-color="#465657"/><stop offset=".5" stop-color="#304548"/><stop offset="1" stop-color="#101f24"/></linearGradient>
+    <linearGradient id="counter" x2="0" y2="1"><stop stop-color="#382310"/><stop offset="1" stop-color="#bc6d18"/></linearGradient>
+    <radialGradient id="shade"><stop stop-opacity=".55"/><stop offset="1" stop-opacity="0"/></radialGradient>
+    <g id="wheel"><circle r="14" fill="#231f19"/><circle r="10" fill="#151712" stroke="#494339"/><circle r="7" fill="#a9a897" stroke="#eee4c7"/><circle r="4" fill="#484843"/><circle r="2" fill="#d0cab1"/></g>
+    <pattern id="awning" width="14" height="17" patternUnits="userSpaceOnUse" patternTransform="skewX(-25)"><rect width="14" height="17" fill="#fffbea"/><rect width="7" height="17" fill="#e8751e"/></pattern>
+  </defs>
+  <ellipse fill="url(#shade)" cx="103" cy="101" rx="99" ry="7"/>
+  <path fill="#30312a" d="M16 74h174v17H16z"/>
+  <use href="#wheel" x="48" y="89"/><use href="#wheel" x="161" y="89"/>
+  <g stroke="#a46108" stroke-linejoin="round">
+    <path fill="url(#body)" d="M13 85V19Q13 9 22 9L108 3q10 0 12 10v72H65a18 18 0 0 0-35 0Z"/>
+    <path fill="url(#body)" d="M118 86V12q36 0 46 20l11 22 13 7q5 3 5 12v13h-15a17 17 0 0 0-34 0z"/>
+    <path fill="none" d="M123 83V26h23l9 28v16q-12 2-14 13Z"/>
+    <path fill="url(#glass)" stroke="#292919" stroke-width="2" d="M128 31h15l7 22h-22zM150 31h11l11 22h-15Z"/>
+    <path fill="url(#counter)" stroke="#6f4419" stroke-width="3" d="M23 25h80v34H23z"/>
+    <path d="M49 28v30m25-30v30" stroke="#f8b440" stroke-width="2"/>
+    <path fill="#ffe4a2" d="M26 47h17v10H26zm30 4h13v6H56zm25-7h4v13h-4zm8 3h6v10h-6z"/>
+    <path fill="#fff0cf" d="M16 59h91l-3 4H19z"/>
+    <path fill="url(#awning)" d="m22 17 83-6-9 16-90 5Z"/>
+    <path fill="#dc6517" d="M6 32l90-5v4L6 36Z"/>
+    <path d="M16 15l91-7M20 69h90m18-50q21-2 29 6" stroke="#fff09b" fill="none" stroke-width="2"/>
+  </g>
+  <path fill="#222a26" d="M128 58h8v3h-8zm21-13h7v12h-7zm35 24h9v8h-9zm-6 11h18v7h-18zM69 85h72v4H69z"/>
+  <path fill="#fffcd9" d="M174 66l8 2v6h-7z"/>
+  <g fill="#fff9bd"><circle cx="36" cy="39" r="2.5"/><circle cx="61" cy="38" r="2.5"/><circle cx="88" cy="36" r="2.5"/></g>
+  <path d="M7 102l6-31h16l4 31m-24-6h22" fill="#28362e" stroke="#86501b" stroke-width="2.5"/>
+  <path d="M15 77h10m-11 5h12m-12 4h9m-10 4h12" stroke="#fff3d5"/>
+</svg>

@@ -10,20 +10,21 @@ export interface Summary {
   created_at: string;
   status: string;
 }
-export function useInbox() {
-  const [items, setItems] = useState<Summary[]>([]);
+export function useInbox(enabled = true) {
+  const [count, setCount] = useState(0);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     let live = true,
       seq = 0;
     const update = () => {
       const stamp = ++seq;
-      admin<Summary[]>('enquiries')
+      admin<{ count: number }>('enquiries/count')
         .then((rows) => {
           if (live && stamp === seq) {
-            setItems(rows);
+            setCount(rows.count);
             setError('');
             setReady(true);
           }
@@ -40,12 +41,12 @@ export function useInbox() {
       window.removeEventListener('focus', update);
       clearInterval(timer);
     };
-  }, [version]);
+  }, [version, enabled]);
   return {
-    items,
+    count,
     error,
     ready,
-    count: items.filter((e) => e.status === 'new').length,
+
     refresh: () => setVersion((v) => v + 1),
   };
 }

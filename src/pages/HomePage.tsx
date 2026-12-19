@@ -1,12 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {useDirectory} from '../services/directory'
+import { MobileNavigation } from '../components/MobileNavigation';
+import { RentalStartDate } from '../components/RentalStartDate';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { WorkflowIcon } from '../components/icons/WorkflowIcon';
+import { AboutMoveon } from '../components/AboutMoveon';
+import { SectionCurve } from '../components/SectionCurve';
+import { MarketInsights } from '../components/MarketInsights';
 import { HeroNavIcon } from '../components/HeroNavIcon';
 import { HeroSlideshow } from '../components/HeroSlideshow';
 import { Footer } from '../components/Footer';
 import { SearchSelect, type SearchSelectOption } from '../components/SearchSelect';
 import { VehicleCard } from '../components/VehicleCard';
 import { VehicleCardSkeleton } from '../components/VehicleCardSkeleton';
-import { POPULAR_CITIES, findPopularCityConfig, getCityRecommendation } from '../data/citiesData';
+import { getCityRecommendation } from '../data/citiesData';
 import { useCatalogue } from '../services/catalogue';
 import { useLocationContext } from '../context/locationContextStore';
 import { fetchCityMarketplaceData, type CityMarketplaceResult } from '../services/locationService';
@@ -63,50 +70,20 @@ const TRUST_FEATURES = [
   },
 ] as const;
 
-const VEHICLE_CATEGORIES = [
-  {
-    title: 'Food Trucks',
-    to: '/browse?type=Food%20Truck',
-    image: '/images/truck_urban_pro.jpg',
-    alt: 'Food Trucks category',
-    description: 'Self-propelled mobile kitchens equipped for full-scale street dining and multi-city pop-ups.',
-    cta: 'Explore Food Trucks',
-  },
-  {
-    title: 'Food Carts',
-    to: '/browse?type=Food%20Cart',
-    image: '/images/cart_street_food.jpg',
-    alt: 'Food Carts category',
-    description: 'Agile, low-footprint carts ideal for specialty coffee, chaat, juices, and high-footfall markets.',
-    cta: 'Explore Food Carts',
-  },
-  {
-    title: 'Food Trailers',
-    to: '/browse?type=Food%20Trailer',
-    image: '/images/trailer_mobile_kitchen.jpg',
-    alt: 'Food Trailers category',
-    description: 'High-capacity commercial kitchens built for festivals, IT parks, and long-term stationary setups.',
-    cta: 'Explore Food Trailers',
-  },
-] as const;
-
 const WORKFLOW_STEPS = [
   {
-    step: '1. Explore',
-    icon: 'travel_explore',
-    accent: false,
+    step: 'Explore',
+    icon: 'explore',
     description: 'Discover verified trucks, carts, and trailers filtered by city, kitchen equipment, and rental duration.',
   },
   {
-    step: '2. Enquire',
-    icon: 'edit_document',
-    accent: false,
+    step: 'Enquire',
+    icon: 'enquire',
     description: 'Submit your dates and business requirements. Our team coordinates availability and inspection with the owner.',
   },
   {
-    step: '3. Launch',
-    icon: 'rocket_launch',
-    accent: true,
+    step: 'Launch',
+    icon: 'launch',
     description: 'Confirm your rental agreement, pick up your keys or schedule delivery, and start serving customers.',
   },
 ] as const;
@@ -116,31 +93,21 @@ const WHY_CHOOSE_ITEMS = [
     icon: 'savings',
     title: 'Lower startup investment',
     description: 'Test your concept and location before committing ₹12L+ to a custom build.',
-    spanWide: false,
   },
   {
-    icon: 'verified_user',
+    icon: 'verified',
     title: 'Verified vehicle owners',
     description: 'Every listing undergoes ownership and equipment verification before going live.',
-    spanWide: false,
   },
   {
-    icon: 'calendar_month',
+    icon: 'calendar',
     title: 'Flexible rental durations',
     description: 'Book for a weekend festival, a 30-day pilot, or a seasonal residency.',
-    spanWide: false,
   },
   {
-    icon: 'rv_hookup',
+    icon: 'truck',
     title: 'Multiple vehicle options',
     description: 'Compare compact beverage carts, full food trucks, and twin-hatch trailers.',
-    spanWide: false,
-  },
-  {
-    icon: 'support_agent',
-    title: 'Support throughout the rental process',
-    description: 'Dedicated Moveon coordination from enquiry and agreement to handover.',
-    spanWide: true,
   },
 ] as const;
 
@@ -149,15 +116,6 @@ const OWNER_BENEFITS = [
   'Reach potential renters',
   'Manage rental enquiries',
   'Flexible rental availability',
-] as const;
-
-const EVENT_TYPES = [
-  'Corporate events',
-  'College festivals',
-  'Weddings',
-  'Food festivals',
-  'Private parties',
-  'Exhibitions',
 ] as const;
 
 const TESTIMONIALS = [
@@ -196,7 +154,7 @@ const VEHICLE_TYPE_OPTIONS: readonly SearchSelectOption[] = [
   },
   {
     value: 'Food Truck',
-    label: 'Food Truck',
+    label: 'Food Trucks',
     description: 'Self-propelled mobile kitchens',
     badge: 'Popular',
     icon: (
@@ -209,8 +167,20 @@ const VEHICLE_TYPE_OPTIONS: readonly SearchSelectOption[] = [
     ),
   },
   {
+    value: 'Food Trailer',
+    label: 'Food Trailers',
+    description: 'Towable commercial event rigs',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
+        <rect x="4" y="7" width="14" height="9" rx="2" />
+        <path strokeLinecap="round" d="M18 14H21" />
+        <circle cx="11" cy="17.5" r="1.7" />
+      </svg>
+    ),
+  },
+  {
     value: 'Food Cart',
-    label: 'Food Cart',
+    label: 'Food Carts',
     description: 'Compact street & kiosk carts',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
@@ -221,90 +191,7 @@ const VEHICLE_TYPE_OPTIONS: readonly SearchSelectOption[] = [
       </svg>
     ),
   },
-  {
-    value: 'Food Trailer',
-    label: 'Food Trailer',
-    description: 'Towable commercial event rigs',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
-        <rect x="4" y="7" width="14" height="9" rx="2" />
-        <path strokeLinecap="round" d="M18 14H21" />
-        <circle cx="11" cy="17.5" r="1.7" />
-      </svg>
-    ),
-  },
 ];
-
-const DURATION_OPTIONS: readonly SearchSelectOption[] = [
-  {
-    value: 'Daily',
-    label: 'Daily',
-    description: 'Flexible short-term rate',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
-        <circle cx="12" cy="12" r="8" />
-        <path strokeLinecap="round" d="M12 7.5V12L15 13.8" />
-      </svg>
-    ),
-  },
-  {
-    value: 'Weekly',
-    label: 'Weekly',
-    description: '7-day pop-up & launch rate',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
-        <rect x="4" y="5.5" width="16" height="14" rx="2.5" />
-        <path strokeLinecap="round" d="M8.5 3.5V6.5M15.5 3.5V6.5M4 10H20" />
-      </svg>
-    ),
-  },
-  {
-    value: 'Monthly',
-    label: 'Monthly',
-    description: '30+ days fleet plan',
-    badge: 'Best value',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
-        <rect x="4" y="5.5" width="16" height="14" rx="2.5" />
-        <path strokeLinecap="round" d="M8.5 3.5V6.5M15.5 3.5V6.5M4 10H20" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 14.2L11 16.2L15.2 12" />
-      </svg>
-    ),
-  },
-  {
-    value: 'Event',
-    label: 'Event',
-    description: 'Fests, weddings & expos',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M12 3.5L14.4 8.5L20 9.3L16 13.2L17 18.8L12 16.1L7 18.8L8 13.2L4 9.3L9.6 8.5L12 3.5Z"
-        />
-      </svg>
-    ),
-  },
-];
-
-const CITY_PIN_ICON = (
-  <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M12 20.5C12 20.5 18 14.8 18 10A6 6 0 1 0 6 10C6 14.8 12 20.5 12 20.5Z"
-    />
-    <circle cx="12" cy="10" r="2.1" />
-  </svg>
-);
-
-const PAN_INDIA_ICON = (
-  <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.8">
-    <circle cx="12" cy="12" r="8.5" />
-    <path strokeLinecap="round" d="M3.8 12H20.2M12 3.5C14.4 6 15.6 8.9 15.6 12C15.6 15.1 14.4 18 12 20.5" />
-    <path strokeLinecap="round" d="M12 3.5C9.6 6 8.4 8.9 8.4 12C8.4 15.1 9.6 18 12 20.5" />
-  </svg>
-);
 
 function TruckIcon() {
   return (
@@ -317,75 +204,110 @@ function TruckIcon() {
 
 function HeroNavigation() {
   const { selectedCity, openLocationModal } = useLocationContext();
-  const [open, setOpen] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
   return (
-    <header className="hero-nav" onKeyDown={event => {
-      if (event.key === 'Escape' && open) {
-        setOpen(false);
-        toggle.current?.focus();
-      }
-    }}>
-      <div className="hero-brand">
-        <Link to="/"><img src="/images/moveon_logo_dark.png" alt="Moveon Motors" /></Link>
-        <button type="button" aria-label={`Change selected city (currently ${selectedCity})`}
-          onClick={() => { setOpen(false); openLocationModal(); }}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="3"/>
-          </svg>
-          <span className="truncate">{selectedCity}</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-        </button>
+    <header>
+      <MobileNavigation activeSection="home" />
+      <div className="hero-nav">
+        <div className="hero-brand">
+          <Link to="/"><img src="/images/moveon_logo_dark.png" alt="Moveon Motors" /></Link>
+          <button type="button" aria-label={`Change selected city (currently ${selectedCity})`}
+            onClick={openLocationModal}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="3"/>
+            </svg>
+            <span className="truncate">{selectedCity}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+        </div>
+        <nav id="hero-menu" className="flex" aria-label="Primary">
+          <div className="hero-links">
+            <div className="hero-group">
+              <Link to="/browse"><HeroNavIcon name="rentals" />Explore Rentals</Link>
+              <Link className="hero-extra" to="/browse">Search vehicles</Link>
+            </div>
+            <Link to="/about">
+              <HeroNavIcon name="builds" />
+              Custom Builds
+            </Link>
+            <Link to="/about">
+              <HeroNavIcon name="team" />
+              About Us
+            </Link>
+            <Link to="/contact">
+              <HeroNavIcon name="contact" />
+              Contact Us
+            </Link>
+          </div>
+          <div className="hero-account">
+            <Link to="/list-vehicle">List Your Vehicle</Link>
+            <div className="hero-group">
+              <Link to="/register">Get Started<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg></Link>
+              <Link className="hero-extra" to="/login">Sign In</Link>
+            </div>
+          </div>
+        </nav>
       </div>
-      <button className="hero-toggle lg:hidden" type="button" ref={toggle} aria-expanded={open}
-        aria-label={open ? 'Close navigation menu' : 'Open navigation menu'}
-        aria-controls="hero-menu" onClick={() => setOpen(!open)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={open ? 'M5 5l14 14M5 19 19 5' : 'M3 6h18M3 12h18M3 18h18'} /></svg>
-      </button>
-      <nav id="hero-menu" className={open ? 'flex' : 'hidden lg:flex'} aria-label="Primary">
-        <div className="hero-links">
-          <div className="hero-group">
-            <Link to="/browse"><HeroNavIcon name="rentals" />Explore Rentals</Link>
-            <Link className="hero-extra" to="/browse">Search vehicles</Link>
-          </div>
-          <Link to="/about">
-            <HeroNavIcon name="builds" />
-            Custom Builds
-          </Link>
-          <Link to="/about">
-            <HeroNavIcon name="team" />
-            About Us
-          </Link>
-          <Link to="/contact">
-            <HeroNavIcon name="contact" />
-            Contact Us
-          </Link>
-        </div>
-        <div className="hero-account">
-          <Link to="/list-vehicle">List Your Vehicle</Link>
-          <div className="hero-group">
-            <Link to="/register">Get Started<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg></Link>
-            <Link className="hero-extra" to="/login">Sign In</Link>
-          </div>
-        </div>
-      </nav>
     </header>
+  );
+}
+
+const DURATION_OPTIONS: readonly SearchSelectOption[] = [
+  { value: 'Daily', label: 'Days', description: 'By the day', symbol: '1D' },
+  { value: 'Weekly', label: 'Weeks', description: 'By the week', symbol: '7D' },
+  { value: 'Monthly', label: 'Months', description: 'By calendar month', symbol: '1M' },
+].map(({ symbol, ...option }) => ({
+  ...option,
+  icon: <span className="text-xs font-headline font-bold">{symbol}</span>,
+}));
+
+function RentalQuantity() {
+  const [quantity, setQuantity] = useState('1');
+  const value = Number(quantity);
+  const buttonStyle = 'grid size-8 md:size-7 place-items-center rounded-full text-primary hover:bg-primary hover:text-white disabled:text-primary/40 disabled:bg-transparent focus-visible:outline-primary transition-colors';
+
+  function adjust(delta: number) {
+    setQuantity(String(Math.min(999, Math.max(1, Math.round(value) + delta))));
+  }
+
+  return (
+    <div className="flex shrink-0 items-center rounded-full bg-[#EAF3EC] ring-1 ring-inset ring-primary/15 focus-within:ring-primary">
+      <button type="button" aria-label="Decrease rental duration" className={buttonStyle} disabled={value === 1} onClick={() => adjust(-1)}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M3 8h10" />
+        </svg>
+      </button>
+      <input
+        id="hero-quantity"
+        aria-label="Rental duration amount"
+        name="quantity"
+        type="number"
+        inputMode="numeric"
+        required
+        min={1}
+        max={999}
+        step={1}
+        value={quantity}
+        onChange={event => setQuantity(event.target.value)}
+        className="w-8 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none border-0 bg-transparent p-0 text-center text-base md:text-[13.5px] tabular-nums text-primary focus:ring-0"
+      />
+      <button type="button" aria-label="Increase rental duration" className={buttonStyle} disabled={value === 999} onClick={() => adjust(1)}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M3 8h10M8 3v10" />
+        </svg>
+      </button>
+    </div>
   );
 }
 
 export function HomePage() {
   const {items: VEHICLES, message} = useCatalogue();
   const navigate = useNavigate();
-  const { selectedCity, selectedState, openLocationModal } = useLocationContext();
+  const { selectedCity, selectedState } = useLocationContext();
 
-  const [locationDraft, setLocationDraft] = useState<{ base: string; value: string } | null>(null);
   const [vehicleType, setVehicleType] = useState('All');
-  const [duration, setDuration] = useState('Daily');
   const [cityData, setCityData] = useState<CityMarketplaceResult | null>(null);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const isFirstFetchRef = useRef(true);
-
-  const location = locationDraft?.base === selectedCity ? locationDraft.value : selectedCity;
 
   useEffect(() => {
     let cancelled = false;
@@ -406,53 +328,23 @@ export function HomePage() {
 
   const recommendation =
     cityData?.recommendation ?? getCityRecommendation(selectedCity, selectedState);
-  const featuredVehicles = (cityData?.featuredVehicles ?? VEHICLES.slice(0, 3)).slice(0, 3);
+  const dir=useDirectory()
+ const content=dir?.content
+ const categories=dir?.options.filter(o=>o.group==='category')
+ const types=categories?[VEHICLE_TYPE_OPTIONS[0],...categories.map(o=>VEHICLE_TYPE_OPTIONS.find(v=>v.value.toLowerCase()==='food '+o.name)||{value:o.name,label:o.name.replaceAll('_',' ')})]:VEHICLE_TYPE_OPTIONS
+ const selected=VEHICLES.filter(v=>v.featured!=null&&v.city===selectedCity)
+ const featuredVehicles = selected.length?selected.slice(0,3): (cityData?.featuredVehicles ?? VEHICLES.slice(0, 3)).slice(0, 3);
   const hasExactCityMatches = cityData?.hasExactMatches ?? true;
-  const isCustomCityOutsidePopular = !findPopularCityConfig(selectedCity);
-
-  const locationOptions = useMemo<readonly SearchSelectOption[]>(() => {
-    const items: SearchSelectOption[] = [];
-    if (isCustomCityOutsidePopular) {
-      items.push({
-        value: selectedCity,
-        label: selectedCity,
-        description: selectedState || 'Selected city',
-        badge: 'Active',
-        icon: CITY_PIN_ICON,
-      });
-    }
-    for (const c of POPULAR_CITIES) {
-      items.push({
-        value: c.name,
-        label: c.name,
-        description: c.state,
-        badge: c.id === 'chennai' ? 'HQ Hub' : undefined,
-        icon: CITY_PIN_ICON,
-      });
-    }
-    items.push(
-      {
-        value: 'Trichy',
-        label: 'Trichy',
-        description: 'Tamil Nadu',
-        icon: CITY_PIN_ICON,
-      },
-      {
-        value: 'All',
-        label: 'All Cities (Pan-India)',
-        description: 'Browse all regional hubs',
-        icon: PAN_INDIA_ICON,
-      }
-    );
-    return items;
-  }, [isCustomCityOutsidePopular, selectedCity, selectedState]);
+  const [duration, setDuration] = useState('Daily');
 
   function handleHeroSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = new FormData(e.currentTarget);
     const params = new URLSearchParams({
-      location,
       type: vehicleType,
-      duration,
+      startDate: String(form.get('startDate')),
+      quantity: String(form.get('quantity')),
+      duration: String(form.get('duration')),
     });
     navigate(`/browse?${params.toString()}`);
   }
@@ -484,8 +376,7 @@ export function HomePage() {
             className="text-body-lg text-[#DCEAE2] max-w-[470px] text-pretty mt-3"
             data-design-text-token="body-lg"
           >
-            Rent verified food trucks, carts and trailers or get a custom built vehicle for your brand — all in
-            one place.
+            {content?.Homepage?.text||'Rent verified food trucks, carts and trailers or get a custom built vehicle for your brand — all in one place.'}
           </p>
 
           <div className="hero-actions">
@@ -593,7 +484,7 @@ export function HomePage() {
             </div>
           </div>
         </section>
-        <HeroSlideshow />
+        <HeroSlideshow image={content?.Homepage?.image}/>
       </div>
 
       <main className="flex-1 bg-surface-low">
@@ -602,52 +493,17 @@ export function HomePage() {
           <form
             id="hero-search-form"
             onSubmit={handleHeroSearch}
-            className="bg-[#FCFBF8] rounded-2xl md:rounded-full shadow-[0_14px_34px_rgba(6,75,56,0.11)] border border-[#E5E8E2] p-2 sm:px-3.5 sm:py-2 grid grid-cols-1 md:grid-cols-12 items-center gap-2 md:gap-0 divide-y md:divide-y-0 md:divide-x divide-[#E3E7E1]"
+            className="bg-[#FCFBF8] rounded-2xl md:rounded-full shadow-[0_14px_34px_rgba(6,75,56,0.11)] border border-[#E5E8E2] p-2 sm:px-3.5 sm:py-2 grid grid-cols-1 md:grid-cols-[1fr_1fr_1.12fr_auto] items-center gap-2 md:gap-0 divide-y md:divide-y-0 md:divide-x divide-[#E3E7E1]"
           >
-            {/* Location Field */}
-            <div className="md:col-span-3 lg:col-span-4 px-1.5 py-0.5">
-              <SearchSelect
-                id="hero-location"
-                name="location"
-                label="Location"
-                headerTitle="Select Rental City"
-                value={location}
-                options={locationOptions}
-                onChange={(val) => setLocationDraft({ base: selectedCity, value: val })}
-                searchable
-                searchPlaceholder="Search city or state..."
-                footerAction={{
-                  label: 'Browse all Indian cities',
-                  onClick: openLocationModal,
-                }}
-                leadingIcon={
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    className="w-[18px] h-[18px]"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M12 20.5C12 20.5 18 14.8 18 10A6 6 0 1 0 6 10C6 14.8 12 20.5 12 20.5Z"
-                    />
-                    <circle cx="12" cy="10" r="2.1" />
-                  </svg>
-                }
-              />
-            </div>
-
             {/* Vehicle Type Field */}
-            <div className="md:col-span-3 px-1.5 py-0.5">
+            <div className="min-w-0 px-1.5 py-0.5">
               <SearchSelect
                 id="hero-type"
                 name="type"
                 label="Vehicle Type"
                 headerTitle="Vehicle Category"
                 value={vehicleType}
-                options={VEHICLE_TYPE_OPTIONS}
+                options={types}
                 onChange={setVehicleType}
                 leadingIcon={
                   <svg
@@ -665,40 +521,39 @@ export function HomePage() {
               />
             </div>
 
-            {/* Rental Duration Field */}
-            <div className="md:col-span-3 px-1.5 py-0.5">
-              <SearchSelect
-                id="hero-duration"
-                name="duration"
-                label="Rental Duration"
-                headerTitle="Rental Duration"
-                value={duration}
-                options={DURATION_OPTIONS}
-                onChange={setDuration}
-                align="right"
-                leadingIcon={
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    className="w-[18px] h-[18px]"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  >
-                    <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
-                    <path strokeLinecap="round" d="M8 3.2V6.5M16 3.2V6.5M3.5 9.8H20.5" />
-                  </svg>
-                }
-              />
+            <RentalStartDate />
+
+            <div role="group" aria-labelledby="hero-duration-label" className="flex items-center gap-2.5 min-w-0 px-4 md:px-2 lg:px-3 py-1.5 md:py-0.5">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="w-[18px] h-[18px] shrink-0 text-primary md:hidden min-[860px]:block" stroke="currentColor" strokeWidth="1.8">
+                <circle cx="12" cy="12" r="9" />
+                <path strokeLinecap="round" d="M12 7v5l3.5 2" />
+              </svg>
+              <div className="flex-1 min-w-0">
+                <span id="hero-duration-label" className="block text-[11px] font-medium text-on-surface-variant leading-tight">Rental Duration</span>
+                <div className="flex items-center gap-2 mt-1 text-[13.5px] font-bold text-[#18221D]">
+                  <RentalQuantity />
+                  <SearchSelect
+                    id="hero-duration"
+                    name="duration"
+                    label="Rental duration unit"
+                    headerTitle="Rental unit"
+                    compact
+                    align="right"
+                    value={duration}
+                    onChange={setDuration}
+                    options={DURATION_OPTIONS}
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* Search Rentals Submit */}
-            <div className="md:col-span-3 lg:col-span-2 md:pl-2.5 pt-1 md:pt-0">
+            <div className="md:pl-2.5 pt-2 md:pt-0">
               <button
                 type="submit"
                 data-component-id="button-with-icon"
                 data-component-type="button"
                 data-component-variant="with-icon"
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#064B38] hover:bg-[#174C3C] text-white font-label text-label-lg font-semibold transition-colors duration-state-change shadow-sm whitespace-nowrap"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 md:py-2.5 rounded-full bg-[#064B38] hover:bg-[#174C3C] text-white font-label text-label-lg font-semibold transition-colors duration-state-change shadow-sm whitespace-nowrap"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -744,7 +599,7 @@ export function HomePage() {
         </section>
 
         {/* Featured Rentals Section (3-Column Grid) */}
-        <section className="pt-2 pb-10 bg-surface-low">
+        <section className="pt-2 pb-6 lg:pb-8 bg-surface-low">
           <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-4">
               <div>
@@ -808,186 +663,91 @@ export function HomePage() {
               </div>
             )}
 
-            {/* City-Specific Market Insights */}
-            <div className="mt-7 rounded-xl bg-surface border border-outline-variant p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-              <div className="lg:col-span-7 flex flex-col gap-1.5">
-                <span className="text-label-sm text-primary uppercase tracking-wide font-semibold">
-                  {selectedCity} Market Insights
-                </span>
-                <h3 className="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">
-                  {recommendation.headline}
-                </h3>
-                <p className="text-body-md text-on-surface-variant" data-design-text-token="body-md">
-                  {recommendation.demandNote}
-                </p>
-              </div>
-              <div className="lg:col-span-5 flex flex-col gap-2">
-                <p className="text-label-sm text-on-surface-variant">
-                  Recommended format:{' '}
-                  <span className="text-on-surface font-semibold">{recommendation.recommendedFormat}</span>
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {recommendation.hotspots.map((spot) => (
-                    <span
-                      key={spot}
-                      className="px-2.5 py-1 rounded-full bg-surface-low border border-outline-variant text-label-sm text-on-surface"
-                    >
-                      {spot}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <MarketInsights recommendation={{...recommendation,demandNote:dir?.cities.find(c=>c.name===selectedCity)?.description||recommendation.demandNote}} />
           </div>
         </section>
 
-        {/* Browse by Category */}
-        <section className="py-8 lg:py-10 bg-surface border-t border-outline-variant">
-          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="mb-6">
-              <h2
-                className="font-headline text-headline-lg-mobile lg:text-headline-lg text-on-surface"
-                data-design-text-token="headline-lg"
-              >
-                Browse by Category
-              </h2>
-              <p className="text-body-lg text-on-surface-variant mt-1.5" data-design-text-token="body-lg">
-                Pick the vehicle format that matches your menu, crew size, and operating permit.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {VEHICLE_CATEGORIES.map((category) => (
-                <Link
-                  key={category.title}
-                  to={category.to}
-                  data-component-id="card-interactive"
-                  data-component-type="card"
-                  data-component-variant="interactive"
-                  className="group bg-surface-low rounded-xl border border-outline-variant overflow-hidden shadow-sm transition-all duration-state-change hover:border-primary hover:shadow-md flex flex-col"
-                >
-                  <div className="aspect-[16/10] overflow-hidden bg-surface-container">
-                    <img
-                      src={category.image}
-                      alt={category.alt}
-                      className="w-full h-full object-cover transition-transform duration-surface-enter group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-5 flex flex-col gap-2.5 flex-1 justify-between">
-                    <div>
-                      <h3
-                        className="font-headline text-headline-md text-on-surface group-hover:text-primary"
-                        data-design-text-token="headline-md"
-                      >
-                        {category.title}
-                      </h3>
-                      <p className="text-body-md text-on-surface-variant mt-1" data-design-text-token="body-md">
-                        {category.description}
-                      </p>
-                    </div>
-                    <span
-                      className="inline-flex items-center gap-1.5 text-label-lg text-primary mt-1"
-                      data-design-text-token="label-lg"
-                    >
-                      {category.cta}
-                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                        arrow_forward
-                      </span>
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
+        <AboutMoveon />
 
         {/* How Moveon Works */}
-        <section id="how-it-works" className="py-8 lg:py-10 bg-surface-low border-t border-outline-variant">
-          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mb-6">
-              <h2
-                className="font-headline text-headline-lg-mobile lg:text-headline-lg text-on-surface"
-                data-design-text-token="headline-lg"
-              >
-                How Moveon Works
-              </h2>
-              <p className="text-body-lg text-on-surface-variant mt-1.5" data-design-text-token="body-lg">
-                Go from menu concept to live service in three straightforward steps.
-              </p>
-            </div>
+        <section id="how-it-works" aria-labelledby="workflow-heading" className="mx-auto max-w-[1120px] bg-surface-low px-5 pb-8 pt-3 text-[#082b26] sm:px-8 lg:pb-9">
+          <header className="text-center">
+            <p className="flex items-center justify-center gap-3 text-xs font-extrabold uppercase tracking-[.1em] before:h-px before:w-9 before:bg-primary after:h-px after:w-9 after:bg-primary">
+              How Moveon Works
+            </p>
+            <h2 id="workflow-heading" className="mt-2 text-balance font-headline text-[clamp(24px,2.5vw,30px)] font-bold leading-tight tracking-tight">
+              From Idea to the Road in 3 Simple Steps
+            </h2>
+            <p className="mt-2 text-balance text-[15px] font-medium text-on-surface-variant lg:text-base">
+              {content?.['How It Works']?.text||'Go from menu concept to live service in three straightforward steps.'}
+            </p>
+          </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {WORKFLOW_STEPS.map((item) => (
-                <div
-                  key={item.step}
-                  className="bg-surface rounded-xl p-5 border border-outline-variant flex flex-col gap-3"
-                >
-                  <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                      item.accent ? 'bg-accent text-on-accent' : 'bg-primary text-on-primary'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                      {item.icon}
-                    </span>
-                  </div>
-                  <h3 className="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">
+          <ol className="mt-7 grid md:grid-cols-3 md:gap-10 lg:mt-8 lg:grid-cols-[1fr_1.14fr_1fr] lg:[--step-size:clamp(68px,6.4vw,80px)]">
+            {WORKFLOW_STEPS.map((item, index) => (
+              <li key={item.step} className="relative flex gap-4 pb-8 last:pb-0 md:flex-col md:items-center md:gap-3 md:pb-0 md:text-center lg:flex-row lg:items-start lg:gap-3 lg:text-left">
+                <span className="grid size-16 shrink-0 place-items-center rounded-full bg-[#edf4dc] text-primary md:size-20 lg:mt-2 lg:size-[var(--step-size)]">
+                  <WorkflowIcon name={item.icon} />
+                </span>
+                <div>
+                  <h3 className="font-headline text-[20px] font-bold leading-tight tracking-tight">
+                    <span className="block text-[28px] leading-none">{String(index + 1).padStart(2, '0')}</span>
                     {item.step}
                   </h3>
-                  <p className="text-body-md text-on-surface-variant" data-design-text-token="body-md">
-                    {item.description}
-                  </p>
+                  <p className="mt-1.5 text-pretty text-sm lg:text-[13px] font-medium leading-[1.48] text-on-surface-variant">{item.description}</p>
                 </div>
-              ))}
-            </div>
-          </div>
+                {index < WORKFLOW_STEPS.length - 1 && (
+                  <span aria-hidden="true" className="absolute bottom-0 left-8 top-16 grid w-px place-items-center bg-[#bfd8aa] md:-right-20 md:left-auto md:top-10 md:h-px md:w-[120px] lg:-right-10 lg:top-[calc(var(--step-size)/2+0.5rem)] lg:w-10">
+                    <svg viewBox="0 0 24 24" fill="none" className="absolute size-6 rotate-90 rounded-full bg-surface-low text-[#348334] md:rotate-0 lg:size-5">
+                      <circle cx="12" cy="12" r="11" stroke="#85bf63" strokeWidth="1.4" />
+                      <path d="m10 8 4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
         </section>
 
         {/* Why Choose Moveon? */}
-        <section className="py-8 lg:py-10 bg-surface border-t border-outline-variant">
-          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-4">
-                <h2
-                  className="font-headline text-headline-lg-mobile lg:text-headline-lg text-on-surface"
-                  data-design-text-token="headline-lg"
-                >
-                  Why Choose Moveon?
-                </h2>
-                <p className="text-body-lg text-on-surface-variant mt-2" data-design-text-token="body-lg">
-                  Built to remove capital barriers for food founders and event teams across India.
-                </p>
-              </div>
-              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {WHY_CHOOSE_ITEMS.map((item) => (
-                  <div
-                    key={item.title}
-                    className={`bg-surface-low rounded-lg p-4 border border-outline-variant flex items-start gap-3 ${
-                      item.spanWide ? 'sm:col-span-2' : ''
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-primary shrink-0 mt-0.5" aria-hidden="true">
-                      {item.icon}
-                    </span>
-                    <div>
-                      <h3 className="font-title text-title-md text-on-surface" data-design-text-token="title-md">
-                        {item.title}
-                      </h3>
-                      <p className="text-body-md text-on-surface-variant mt-0.5" data-design-text-token="body-md">
-                        {item.description}
-                      </p>
-                    </div>
+        <section aria-labelledby="why-heading" className="mx-auto max-w-[1120px] bg-surface-low px-5 text-[#082b26] sm:px-8">
+          <div className="grid gap-6 border-t border-outline-variant py-8 lg:grid-cols-[35%_1fr] lg:gap-0 lg:py-9">
+            <header className="self-center lg:pr-6">
+              <p className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-[.06em] before:h-px before:w-9 before:bg-primary">
+                Why Choose Moveon?
+              </p>
+              <h2 id="why-heading" className="mt-3 font-headline text-[clamp(24px,2.65vw,31px)] font-bold leading-[1.12] tracking-tight">
+                Built for <span className="block text-[#30842e]">Food Entrepreneurs</span>
+              </h2>
+              <p className="mt-3 text-pretty text-[15px] font-medium text-on-surface-variant">
+                Built to remove capital barriers for food founders and event teams across India.
+              </p>
+              <p className="mt-3 text-[13px] leading-normal text-on-surface-variant">
+                <strong className="block text-primary">Support throughout the rental process</strong>
+                Dedicated Moveon coordination from enquiry and agreement to handover.
+              </p>
+            </header>
+            <ul className="grid md:grid-cols-2 md:gap-x-10 lg:border-l lg:border-outline-variant lg:pl-6 lg:py-3">
+              {WHY_CHOOSE_ITEMS.map((item) => (
+                <li key={item.title} className="relative flex items-start gap-3 border-b border-outline-variant py-4 first:pt-0 last:border-0 last:pb-0 md:odd:after:absolute md:odd:after:inset-y-0 md:odd:after:-right-5 md:odd:after:w-px md:odd:after:bg-outline-variant md:[&:nth-child(2)]:pt-0 md:[&:nth-child(3)]:border-0 md:[&:nth-child(3)]:pb-0">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#edf4dc] text-primary">
+                    <WorkflowIcon name={item.icon} />
+                  </span>
+                  <div>
+                    <h3 className="font-headline text-[15px] font-bold leading-tight tracking-tight">{item.title}</h3>
+                    <p className="mt-1 text-pretty text-sm font-medium leading-[1.45] text-on-surface-variant lg:text-[13px]">{item.description}</p>
                   </div>
-                ))}
-              </div>
-            </div>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
         {/* For Vehicle Owners */}
-        <section className="py-8 lg:py-10 bg-primary text-on-primary">
-          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <section className="bg-primary text-on-primary">
+          <SectionCurve />
+          <div className="max-w-[1120px] mx-auto px-4 py-7 sm:px-6 lg:px-8 lg:py-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
               <div className="lg:col-span-6 flex flex-col gap-5">
                 <h2
                   className="font-headline text-headline-lg-mobile lg:text-headline-lg text-on-primary text-balance"
@@ -1021,7 +781,7 @@ export function HomePage() {
                 </div>
               </div>
               <div className="lg:col-span-6">
-                <div className="rounded-xl overflow-hidden shadow-lg">
+                <div className="rounded-2xl overflow-hidden">
                   <img
                     src="/images/owner_food_truck.jpg"
                     alt="Verified food truck owner standing beside their vehicle"
@@ -1031,57 +791,11 @@ export function HomePage() {
               </div>
             </div>
           </div>
-        </section>
-
-        {/* Event Rentals */}
-        <section className="py-8 lg:py-10 bg-surface">
-          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-6 order-2 lg:order-1">
-                <div className="rounded-xl overflow-hidden border border-outline-variant shadow-sm">
-                  <img
-                    src="/images/event_festival.jpg"
-                    alt="Food trucks serving guests at an outdoor festival"
-                    className="w-full aspect-[16/10] object-cover"
-                  />
-                </div>
-              </div>
-              <div className="lg:col-span-6 order-1 lg:order-2 flex flex-col gap-4">
-                <h2
-                  className="font-headline text-headline-lg-mobile lg:text-headline-lg text-on-surface"
-                  data-design-text-token="headline-lg"
-                >
-                  Event Rentals in {selectedCity}
-                </h2>
-                <p className="text-body-lg text-on-surface-variant" data-design-text-token="body-lg">
-                  {recommendation.eventHighlight}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {EVENT_TYPES.map((eventType) => (
-                    <span
-                      key={eventType}
-                      className="px-3 py-1 rounded-full bg-surface-low border border-outline-variant text-label-lg text-on-surface"
-                      data-design-text-token="label-lg"
-                    >
-                      {eventType}
-                    </span>
-                  ))}
-                </div>
-                <div className="pt-1">
-                  <Link
-                    to="/events"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change hover:bg-primary-hover"
-                  >
-                    <span data-design-text-token="label-lg">Find Vehicles for Events</span>
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
+          <SectionCurve inverted />
         </section>
 
         {/* Testimonials — blends cleanly on bg-surface-low into Footer */}
-        <section className="py-8 lg:py-10 bg-surface-low border-t border-outline-variant">
+        <section className="pt-6 pb-8 lg:pb-10 bg-surface-low">
           <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="mb-6">
               <h2
