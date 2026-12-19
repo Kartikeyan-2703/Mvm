@@ -48,3 +48,8 @@ Everything below is pending. Continue local work without accounts or keys. Produ
 - [ ] Require distinct PostgreSQL backend IDs, both sessions blocked concurrently at the listing lock, one confirmation, one availability conflict and two reserved days belonging only to the winner. PGlite cannot supply this evidence.
 
 See [the local audit](admin-verification.md) for the individual UI checks, split permissions and business decisions.
+
+## Deferred Product & Business Confirmations
+
+6. **Personal-Data Erasure / Removal Workflow:** An automated admin tool to anonymize or erase personal data upon verified deletion requests is intentionally deferred until customer/owner account authentication and retention policies are finalized.
+7. **Monthly Pricing Basis (`monthDays = 30`):** Section 21 defines the 12 default settings; monthly unit calculations currently use a configurable `monthDays` setting (`30` days by default, editable in Settings between `28` and `31`). Confirm with Moveon business stakeholders whether fixed `30` days per rental month should remain the permanent rule.

@@ -171,7 +171,7 @@ export function Operations({
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
                 <div>
                   <b>Vehicle</b>
-                  <div>{String(r.listing_title || '—')}</div>
+                  <div>{String(r.listing_title || r.title || '—')}</div>
                 </div>
                 <div>
                   <b>Customer</b>
