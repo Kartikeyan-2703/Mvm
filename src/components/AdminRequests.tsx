@@ -75,6 +75,28 @@ const labels: Record<string, string> = {
 };
 const statuses = ['submitted', ...Object.keys(labels)];
 type Save = (action: string, extra?: Record<string, unknown>) => void;
+interface PreviewData {
+  id: string;
+  reference: string;
+  title: string;
+  category: string;
+  city: string;
+  summary: string;
+  description: string;
+  dimensions: string;
+  condition: string;
+  equipment: string[];
+  power_sources: string[];
+  water: string;
+  electrical: string;
+  event_use: boolean;
+  business_use: boolean;
+  availability: string;
+  available_from: string;
+  deposit_paise: number;
+  photos: { id: string; url: string; cover: boolean }[];
+  prices: { period: string; quoteRequired: boolean; customerPaise: number | null }[];
+}
 
 function Pricing({ detail, save }: { detail: Detail; save: Save }) {
   const [pricingReason, setPricingReason] = useState('');
@@ -236,8 +258,24 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
   const [reason, setReason] = useState('');
   const [photos, setPhotos] = useState<string[]>(d.files.filter((f) => f.approved_by).map((f) => f.id));
   const [note, setNote] = useState('');
+  const [preview, setPreview] = useState<PreviewData | null>(null);
   const l = d.listing;
   const documents = d.files.filter((f) => f.kind === 'document');
+  const photoFiles = d.files.filter((f) => f.kind === 'photo');
+  function reorderPhoto(from: number, to: number) {
+    const ids = photoFiles.map((x) => x.id);
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to, 0, moved);
+    save('photo_order', { order: ids });
+  }
+  async function togglePreview() {
+    if (preview) return setPreview(null);
+    try {
+      setPreview(await admin<PreviewData>('requests/' + l.id + '/preview'));
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
   async function open(id: string) {
     const win = window.open('about:blank', '_blank');
     if (!win) return fail('Allow popups to view documents.');
@@ -258,7 +296,43 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
             {v}
           </button>
         ))}
+        <button type="button" className={preview ? 'solid' : ''} onClick={togglePreview}>
+          {preview ? 'Hide public preview' : 'Preview public listing'}
+        </button>
       </div>
+      {preview && (
+        <section className="rq-box mb-4 border-2 border-primary" aria-label="Public listing preview">
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+            <div>
+              <span className="rq-chip">{human(preview.category)}</span>{' '}
+              <span className="rq-chip">{preview.city}</span>
+              <h2 className="mt-2">{preview.title}</h2>
+            </div>
+            <small>Public preview · Owner identity, contact details, documents and internal pricing stay hidden</small>
+          </div>
+          {preview.photos.length > 0 && (
+            <div className="grid sm:grid-cols-3 gap-3 mb-3">
+              {preview.photos.map((p) => (
+                <img key={p.id} className="w-full aspect-video object-cover rounded-lg" src={p.url} alt="" />
+              ))}
+            </div>
+          )}
+          <p className="font-medium mb-2">{preview.summary}</p>
+          <p className="text-sm mb-3">{preview.description}</p>
+          <div className="grid sm:grid-cols-3 gap-3 text-sm mb-3">
+            {preview.prices.map((p) => (
+              <div key={p.period} className="p-2 rounded bg-surface-low">
+                <b>{human(p.period)}</b>
+                <div>{p.quoteRequired ? 'Quote on request' : p.customerPaise != null ? money(p.customerPaise) : 'Not set'}</div>
+              </div>
+            ))}
+          </div>
+          <p className="text-sm">
+            Dimensions: {preview.dimensions} · Condition: {human(preview.condition)} · Refundable deposit:{' '}
+            {money(preview.deposit_paise)}
+          </p>
+        </section>
+      )}
       <div className="grid gap-4">
         {tab === 'Details' && (
           <>
@@ -274,17 +348,16 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
                 will be published.
               </p>
               <div className="grid sm:grid-cols-3 gap-4 mt-3">
-                {d.files
-                  .filter((f) => f.kind === 'photo')
-                  .map((f) => (
-                    <label key={f.id}>
-                      <a href={'/api/admin/photos/' + f.id} target="_blank" rel="noreferrer">
-                        <img
-                          className="w-full aspect-video object-cover rounded-lg mb-2"
-                          src={'/api/admin/photos/' + f.id}
-                          alt={f.display_name}
-                        />
-                      </a>
+                {photoFiles.map((f, i) => (
+                  <div key={f.id}>
+                    <a href={'/api/admin/photos/' + f.id} target="_blank" rel="noreferrer">
+                      <img
+                        className="w-full aspect-video object-cover rounded-lg mb-2"
+                        src={'/api/admin/photos/' + f.id}
+                        alt={f.display_name}
+                      />
+                    </a>
+                    <label>
                       <input
                         type="checkbox"
                         checked={photos.includes(f.id)}
@@ -294,25 +367,35 @@ function RequestDetail({ d, save, fail }: { d: Detail; save: Save; fail: (messag
                         }
                       />{' '}
                       Approve photo {f.cover ? '· Cover' : ''}
-                      {!f.cover && l.status !== 'archived' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            save('photo_order', {
-                              order: [
-                                f.id,
-                                ...d.files
-                                  .filter((x) => x.kind === 'photo' && x.id !== f.id)
-                                  .map((x) => x.id),
-                              ],
-                            })
-                          }
-                        >
-                          Move to cover
-                        </button>
-                      )}
                     </label>
-                  ))}
+                    {l.status !== 'archived' && (
+                      <span className="inline-flex gap-1 ml-2">
+                        {i > 0 && (
+                          <button type="button" aria-label="Move photo up" onClick={() => reorderPhoto(i, i - 1)}>
+                            ↑
+                          </button>
+                        )}
+                        {i < photoFiles.length - 1 && (
+                          <button type="button" aria-label="Move photo down" onClick={() => reorderPhoto(i, i + 1)}>
+                            ↓
+                          </button>
+                        )}
+                        {!f.cover && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              save('photo_order', {
+                                order: [f.id, ...photoFiles.filter((x) => x.id !== f.id).map((x) => x.id)],
+                              })
+                            }
+                          >
+                            Move to cover
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                ))}
               </div>
             </section>
             <div className="grid lg:grid-cols-2 gap-4">

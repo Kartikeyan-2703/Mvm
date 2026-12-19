@@ -204,19 +204,21 @@ async function mutate(q, section, b, p, admin) {
             ' open rentals. Confirm to continue.',
         );
       }
-      if (!owner && b.linked_to) {
+      if (b.linked_to) {
         ensure(
           (
             await q(
-              'SELECT 1 FROM moveon.customers WHERE id=$1 AND linked_to IS NULL AND id<>$2 AND (phone=$3 OR lower(email)=lower($4))',
+              owner
+                ? 'SELECT 1 FROM moveon.owners WHERE id=$1 AND linked_to IS NULL AND id<>$2 AND (mobile=$3 OR lower(email)=lower($4))'
+                : 'SELECT 1 FROM moveon.customers WHERE id=$1 AND linked_to IS NULL AND id<>$2 AND (phone=$3 OR lower(email)=lower($4))',
               b.linked_to,
               b.id,
-              old.phone,
+              old.phone || old.mobile,
               old.email,
             )
           ).length,
           422,
-          'Select a matching customer.',
+          owner ? 'Select a matching owner.' : 'Select a matching customer.',
         );
       }
     }
@@ -238,6 +240,7 @@ async function mutate(q, section, b, p, admin) {
           'verification',
           'account',
           'notes',
+          'linked_to',
         ]
       : ['name', 'phone', 'email', 'city', 'preferences', 'account', 'notes', 'linked_to'];
     const args = fields.map((f) => b[f] || null);
@@ -443,12 +446,22 @@ async function bookings(q, finance) {
     "SELECT o.*,c.reference AS customer_ref,w.full_name AS owner_name FROM moveon.operations o JOIN moveon.customers c ON o.customer_id=c.id JOIN moveon.owners w ON o.owner_id=w.id WHERE section='bookings' ORDER BY o.created_at DESC",
   );
   const entries = await q("SELECT * FROM moveon.operations WHERE section='finance'");
+  const overdueListings = new Set(
+    rows.filter((r) => r.status === 'active' && r.data.end < today()).map((r) => r.listing_id),
+  );
+  const confirmedListings = new Set(
+    rows.filter((r) => r.status === 'confirmed').map((r) => r.listing_id),
+  );
   return rows.map((r) => {
     const t = totals(
       r,
       entries.filter((e) => e.booking_id === r.id),
     );
-    if (finance) return { ...flat(r), ...t };
+    const conflict =
+      (r.status === 'confirmed' && overdueListings.has(r.listing_id)) ||
+      (r.status === 'active' && r.data.end < today() && confirmedListings.has(r.listing_id));
+    const labels = [...t.labels, ...(conflict ? ['Overdue return affects next booking'] : [])];
+    if (finance) return { ...flat(r), ...t, labels, overdueConflict: conflict };
     const {
       title,
       start,
@@ -489,7 +502,8 @@ async function bookings(q, finance) {
           cancelled: r.data.cancelled,
         },
       }),
-      labels: t.labels.filter((l) => !l.includes('Payment') && !l.includes('Advance')),
+      overdueConflict: conflict,
+      labels: labels.filter((l) => !l.includes('Payment') && !l.includes('Advance')),
     };
   });
 }
@@ -606,9 +620,10 @@ async function records(q, section, p, admin) {
       ).map(flat);
   }
 }
-function filtered(rows, f) {
+function filtered(rows, f, section = '') {
   const range = (d, a, b) => (!a || d >= a) && (!b || d <= b);
   const match = rows.filter((r) => {
+    if (section === 'fleet' && !f.status && !f.id && !f.export && r.status === 'archived') return false;
     if (
       f.group &&
       !(
@@ -640,7 +655,11 @@ function filtered(rows, f) {
       'record',
       'assigned',
     ])
-      if (f[k] && String(r[k]) !== f[k]) return false;
+      if (f[k]) {
+        if (k === 'customer_id' && Array.isArray(f._linkedCustomers)) {
+          if (!f._linkedCustomers.includes(String(r[k]))) return false;
+        } else if (!f[k].split(',').includes(String(r[k]))) return false;
+      }
     const d = r.date || (r.source ? ist(r.created_at) : r.start) || (r.created_at && ist(r.created_at));
     if (!range(d, f.from, f.to) || !range(r.start, f.requestedFrom, f.requestedTo)) return false;
     if (f.window && (r.end < f.window || r.start > f.until)) return false;
@@ -894,7 +913,16 @@ export async function operations(db, auth, user, section, b, f, res) {
         .flatMap((m) => m.rows.slice(0, 3));
       metrics = all.map(({ rows: _rows, ...m }) => m);
       rows = all.find((m) => m.label === f.metric)?.rows || [];
-    } else rows = filtered(await records(q, section, p, admin), f);
+    } else {
+      const filterState = { ...f };
+      if (f.customer_id && ['bookings', 'enquiries'].includes(section)) {
+        const [targetCus] = await q('SELECT id,linked_to FROM moveon.customers WHERE id=$1', f.customer_id);
+        const rootId = targetCus?.linked_to || f.customer_id;
+        const cluster = await q('SELECT id FROM moveon.customers WHERE id=$1 OR linked_to=$1', rootId);
+        filterState._linkedCustomers = cluster.map((c) => c.id);
+      }
+      rows = filtered(await records(q, section, p, admin), filterState, section);
+    }
     if (f.export) {
       allowed(p, 'export');
       await q(

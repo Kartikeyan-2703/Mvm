@@ -447,9 +447,9 @@ export async function exercise(t, api, id, enquiry, photo, origin) {
       await payment('charge', '200', { beneficiary: 'owner', type: 'damage' });
       const key = crypto.randomUUID();
       const pay = await payment('balance', '8460', { key, transaction: 'audit-ref' });
-      await payment('balance', '1', { confirm: true, transaction: 'AUDIT-REF' }, 409);
+      await payment('deposit', '500', { holder: 'Moveon', transaction: 'AUDIT-REF' }, 409);
       assert.deepEqual(await payment('balance', '8460', { key }), pay);
-      const dep = await payment('deposit', '500', { holder: 'Moveon', confirm: true });
+      const dep = await payment('deposit', '500', { holder: 'Moveon', confirm: true, transaction: 'AUDIT-REF' });
       await command('handover', { notes: 'Ready', confirm: true, ...proof });
       await command('cancel', { reason: 'Active' }, 409);
       const block = await post('calendar', {

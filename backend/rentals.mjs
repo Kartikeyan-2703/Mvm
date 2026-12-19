@@ -291,11 +291,13 @@ export async function rental(q, b, admin, config, finance) {
         'Select an active admin.',
       );
     ensure(['daily', 'weekly', 'monthly', 'event'].includes(b.period), 422, 'Select the rental type.');
+    const initialStatus = b.status === 'awaiting_confirmation' ? 'awaiting_confirmation' : 'draft';
+    const initialAgreement = b.agreement === 'not_required' ? 'not_required' : 'pending';
     return create(
       q,
       'bookings',
       'BKG',
-      'pending',
+      initialStatus,
       {
         ...dates(b),
         period: b.period,
@@ -305,7 +307,7 @@ export async function rental(q, b, admin, config, finance) {
         customer: c.name,
         assigned: b.assigned || admin,
         terms: b.terms || '',
-        agreement: 'pending',
+        agreement: initialAgreement,
         deposit: Number(l.deposit_paise),
         tax: amount(b.tax || 0),
         advance: 0,
@@ -327,6 +329,10 @@ export async function rental(q, b, admin, config, finance) {
     required(b.reason);
     await q('DELETE FROM moveon.reserved_days WHERE operation=$1', r.id);
     return save(q, r, 'released', d);
+  }
+  if (action === 'await_confirmation') {
+    ensure(['pending', 'draft'].includes(status), 409, 'Only draft bookings can be sent for confirmation.');
+    return save(q, r, 'awaiting_confirmation', d);
   }
   const entries = await q('SELECT * FROM moveon.operations WHERE booking_id=$1', r.id);
   const t = totals(r, entries);
@@ -441,13 +447,17 @@ export async function rental(q, b, admin, config, finance) {
     d.dispute = d.dispute ? '' : required(b.reason);
     required(b.reason);
   } else if (action === 'agreement' || action === 'condition') {
-    ensure(b.file, 422, 'Attach a file.');
-    if (action === 'agreement') d.agreement = 'signed';
+    if (action === 'agreement' && (b.exempt === true || b.agreement === 'not_required')) {
+      d.agreement = 'not_required';
+    } else {
+      ensure(b.file, 422, 'Attach a file.');
+      if (action === 'agreement') d.agreement = 'signed';
+    }
   } else if (action === 'handover' || action === 'return') {
     const hand = action === 'handover';
     ensure(status === (hand ? 'confirmed' : 'active'), 409);
     if (hand) {
-      const unsigned = d.agreement !== 'signed',
+      const unsigned = !['signed', 'not_required'].includes(d.agreement),
         unpaid = t.balance > 0 || t.depositDue > 0;
       ensure(
         !((unsigned && config.signed === 'yes') || (unpaid && config.paid === 'yes')),
@@ -638,20 +648,16 @@ export async function movement(q, b, admin, superAdmin) {
     data.ownerShare = amount(b.ownerShare);
     ensure(data.ownerShare <= n, 422, 'Owner share exceeds the discount.');
   }
-  if (data.transaction)
-    ensure(
-      !entries.some(
-        (e) => e.data.transaction?.toLowerCase() === data.transaction.toLowerCase() && e.status !== 'failed',
-      ),
-      409,
-      'Reference already recorded.',
-    );
-  if (data.transaction && ['received', 'paid', 'refunded'].includes(status)) {
+  if (data.transaction) {
     const existing = await q(
-      "SELECT reference FROM moveon.operations WHERE section='finance' AND lower(btrim(data->>'transaction'))=lower(btrim($1)) AND status IN ('received','paid','refunded')",
+      "SELECT reference FROM moveon.operations WHERE section='finance' AND lower(btrim(data->>'transaction'))=lower(btrim($1)) AND status<>'failed'",
       data.transaction,
     );
-    ensure(!existing.length, 409, 'This transaction reference is already recorded.');
+    ensure(
+      !existing.length || b.confirm === true,
+      409,
+      'This transaction reference was already recorded. Confirm to continue.',
+    );
   }
   const entry = await create(q, 'finance', payout ? 'OUT' : 'PAY', status, data, {
     booking_id: r.id,

@@ -1,12 +1,26 @@
 import type { Item } from '../services/operations';
 import { human } from '../services/admin';
+import { today } from '../../shared/enquiries';
 
 const styles: Record<string, string> = {
   confirmed: 'bg-primary-container text-primary',
   active: 'bg-primary text-white',
-  hold: 'bg-accent-container text-on-surface',
-  tentative: 'border border-dashed border-primary text-primary',
+  hold: 'bg-accent-container text-on-surface border border-accent',
+  tentative: 'border border-dashed border-primary text-primary bg-surface',
+  owner: 'bg-surface-container text-on-surface border border-outline-variant',
+  maintenance: 'bg-error-container text-on-error-container',
+  inspection: 'bg-surface-high text-on-surface border border-primary/40',
 };
+
+const legend = [
+  ['confirmed', 'Confirmed'],
+  ['active', 'Active rental'],
+  ['hold', 'Temporary hold'],
+  ['tentative', 'Tentative enquiry'],
+  ['owner', 'Owner block'],
+  ['maintenance', 'Maintenance'],
+  ['inspection', 'Inspection'],
+];
 
 export function AvailabilityCalendar({
   start,
@@ -24,8 +38,25 @@ export function AvailabilityCalendar({
   const duration = 1 + (Date.parse(end) - Date.parse(start)) / 86400000;
   const offset = (day: number) => new Date(Date.parse(start) + day * 86400000).toISOString().slice(0, 10);
   const days = Array.from({ length: duration }, (_, index) => offset(index));
+  const todayStr = today();
+  const overdueByListing = new Set(
+    entries.filter((e) => e.status === 'active' && String(e.end) === '9999-12-31').map((e) => e.listing_id),
+  );
+  const hasConflict = entries.some((e) => e.status === 'confirmed' && overdueByListing.has(e.listing_id));
   return (
     <section className="mt-5" aria-label="Reservations">
+      <div className="flex flex-wrap gap-2 mb-3">
+        {legend.map(([key, label]) => (
+          <span key={key} className={'px-2.5 py-0.5 rounded-full text-xs ' + styles[key]}>
+            {label}
+          </span>
+        ))}
+      </div>
+      {hasConflict && (
+        <p role="alert" className="bg-error-container text-on-error-container p-3 rounded-lg mb-3 text-sm">
+          Overdue return overlaps a confirmed booking on the same vehicle. Record the return or notify customers.
+        </p>
+      )}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <button onClick={() => move(offset(duration > 7 ? -1 : -duration))}>← Earlier</button>
         <b>
@@ -45,6 +76,7 @@ export function AvailabilityCalendar({
                   month: 'short',
                   timeZone: 'Asia/Kolkata',
                 })}
+                {day === todayStr ? ' · Today' : ''}
               </time>
               {matches.map((r) => (
                 <div

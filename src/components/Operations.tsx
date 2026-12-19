@@ -40,7 +40,7 @@ const actions: Filters = {
   settings: 'add',
   content: 'add',
 };
-type Location = { section: string; filters: Filters; id?: string; action?: string; seed?: Item };
+type Location = { section: string; filters: Filters; id?: string; action?: string; seed?: Partial<Item> };
 function queryFor({ section, filters, id }: Location) {
   const f: Filters = id ? { id } : { ...filters };
   if (section === 'calendar' && !id) {
@@ -63,7 +63,9 @@ export function Operations({ initial, access, view }: { initial: string; access:
         initial === 'fleet' && view !== 'fleet'
           ? view === 'featured'
             ? { featured: 'yes' }
-            : { status: view }
+            : view === 'submitted'
+              ? { status: 'submitted,under_review' }
+              : { status: view }
           : {},
     },
   ]);
@@ -96,7 +98,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
     reload((n) => n + 1);
   }
   const back = () => navigate(stack.slice(0, -1));
-  const go = (section: string, id?: string, filters: Filters = {}, action?: string, seed?: Item) =>
+  const go = (section: string, id?: string, filters: Filters = {}, action?: string, seed?: Partial<Item>) =>
     navigate([...stack, { section, id, filters, action, seed }]);
   const filter = (fields: Filters) => navigate([...stack.slice(0, -1), { section, filters: fields }]);
   const open = (a: string) => go(section, id, f, a);
@@ -131,6 +133,71 @@ export function Operations({ initial, access, view }: { initial: string; access:
             {String(r.reference || r.name || r.id)}{' '}
             {r.status != null && <span className="rq-chip">{human(status)}</span>}
           </h2>
+          {Boolean(r.overdueConflict) && (
+            <p role="alert" className="bg-error-container text-on-error-container p-3 rounded-lg my-3 font-medium">
+              Overdue return affects next confirmed booking on this vehicle.
+            </p>
+          )}
+          {booking && (
+            <section className="my-4 p-4 rounded-xl border border-outline-variant bg-surface-low" aria-label="Booking and financial summary">
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                <h3 className="font-headline text-base font-bold">Booking &amp; Financial Summary</h3>
+                <span className="text-xs text-on-surface-variant">
+                  {String(r.reference || '')} · {human(status)}
+                </span>
+              </div>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                <div>
+                  <b>Vehicle</b>
+                  <div>{String(r.listing_title || '—')}</div>
+                </div>
+                <div>
+                  <b>Customer</b>
+                  <div>{String(r.customer || '—')}{r.phone ? ' · ' + String(r.phone) : ''}</div>
+                </div>
+                <div>
+                  <b>Owner</b>
+                  <div>{String(r.owner_name || '—')}</div>
+                </div>
+                <div>
+                  <b>Schedule &amp; Agreement</b>
+                  <div>
+                    {String(r.start || '—')} → {String(r.end || '—')} · {human(String(r.agreement || 'pending'))}
+                  </div>
+                </div>
+                <div>
+                  <b>Customer Rent &amp; Deposit</b>
+                  <div>
+                    {r.rent != null ? show('rent', r.rent) : '—'}
+                    {r.deposit != null ? ' + ' + show('deposit', r.deposit) + ' deposit' : ''}
+                  </div>
+                </div>
+                {can('finance') && (
+                  <>
+                    <div>
+                      <b>Paid / Balance</b>
+                      <div>
+                        {show('paid', r.paid ?? 0)} paid · {show('balance', r.balance ?? 0)} due
+                      </div>
+                    </div>
+                    <div>
+                      <b>Commission &amp; Owner Payable</b>
+                      <div>
+                        {r.commission != null ? show('commission', r.commission) : '—'} comm ·{' '}
+                        {r.payable != null ? show('payable', r.payable) : '—'} owner
+                      </div>
+                    </div>
+                    <div>
+                      <b>Owner Payout &amp; Deposit Held</b>
+                      <div>
+                        {show('payout', r.payout ?? 0)} paid · {show('held', r.held ?? 0)} held
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
           {r.possible_matches instanceof Array && r.possible_matches.length > 0 && (
             <p>Possible existing {section === 'owners' ? 'owner' : 'customer'}. Review before linking.</p>
           )}
@@ -280,6 +347,15 @@ export function Operations({ initial, access, view }: { initial: string; access:
                 <button onClick={() => open('specifications')}>Edit specifications, rates and files</button>
               )}
             {section === 'fleet' && <button onClick={() => open('update')}>Featured order</button>}
+            {section === 'fleet' && status === 'published' && can('calendar') && (
+              <button
+                onClick={() =>
+                  go('calendar', undefined, {}, 'block', { listing_id: r.id, kind: 'owner' })
+                }
+              >
+                Mark unavailable
+              </button>
+            )}
             {section === 'enquiries' && status !== 'converted' && (
               <>
                 <button onClick={() => open('update')}>Follow up / assign</button>
@@ -320,6 +396,20 @@ export function Operations({ initial, access, view }: { initial: string; access:
               })}
             {booking && (
               <>
+                {status === 'draft' && (
+                  <button
+                    onClick={() =>
+                      save({
+                        action: 'await_confirmation',
+                        key: crypto.randomUUID(),
+                        id,
+                        revision: r.revision,
+                      }).catch(fail)
+                    }
+                  >
+                    Await confirmation
+                  </button>
+                )}
                 {[
                   'dispute',
                   ...(!closed
@@ -612,6 +702,9 @@ export function Operations({ initial, access, view }: { initial: string; access:
                         r.name,
                         r.full_name,
                         r.customer,
+                        r.owner_name,
+                        r.owner_type ? human(String(r.owner_type)) : '',
+                        r.vehicles != null ? String(r.vehicles) + ' vehicles' : '',
                         r.phone,
                         r.city,
                         r.listing_title,
@@ -657,6 +750,8 @@ export function Operations({ initial, access, view }: { initial: string; access:
                       {[
                         r.approval,
                         r.publication,
+                        r.verification ? 'Docs: ' + human(String(r.verification)) : '',
+                        r.assigned ? 'Assigned: ' + String(r.assigned) : '',
                         r.action,
                         r.payment,
                         r.agreement,

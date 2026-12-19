@@ -42,14 +42,14 @@ export const permissions = [
 ];
 export const forms: Record<string, string> = {
   owners:
-    'full_name mobile whatsapp email owner_type business_name business_contact address city state pin contact_preference verification account notes reason confirm',
+    'full_name mobile whatsapp email owner_type business_name business_contact address city state pin contact_preference verification account notes linked_to reason confirm',
   customers: 'name phone email city preferences account notes linked_to reason',
   enquiries: 'status assigned follow_up note reason',
-  create: 'listing_id customer_id name phone period start end assigned terms tax confirm',
+  create: 'listing_id customer_id name phone period start end assigned agreement terms tax confirm',
   convert: 'listing_id period start end assigned terms tax',
   confirm: 'advance dueDate quotedOwner quotedPrice reason',
   edit: 'start end terms advance dueDate reason',
-  agreement: 'file',
+  agreement: 'exempt file',
   condition: 'file',
   handover: 'time notes file confirm',
   return: 'time notes refundDue file',
@@ -104,6 +104,7 @@ export const labels: Filters = {
   tax: 'Agreed tax (₹)',
   amount: 'Amount (₹)',
   original: 'Original payment',
+  exempt: 'Mark agreement not required',
   super: 'Super Admin',
 };
 export const fieldLabel = (k: string) => labels[k] || human(k.replace(/([A-Z])/g, ' $1'));
@@ -122,6 +123,7 @@ export const options: Filters = {
     'category|cooking|storage|preparation and serving|cleaning and safety|electrical|water and sanitation',
   source: 'contact|event|vehicle',
   view: 'day|week|month',
+  agreement: 'pending|not_required',
   signed: 'yes|no',
   paid: 'yes|no',
   visible: 'yes|no',
@@ -134,7 +136,7 @@ export function choices(section: string, k: string) {
       : section === 'finance'
         ? 'received|pending|failed|processing|paid|on_hold'
         : section === 'bookings'
-          ? 'pending|confirmed|active|completed|cancelled'
+          ? 'draft|awaiting_confirmation|confirmed|active|completed|cancelled'
           : section === 'fleet'
             ? 'submitted|under_review|approved|more_info_required|published|inactive|rejected|archived'
             : 'active|inactive';

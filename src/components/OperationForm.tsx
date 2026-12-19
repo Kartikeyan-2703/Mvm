@@ -35,7 +35,7 @@ function encode(file: File) {
 type Props = {
   section: string;
   action: string;
-  row?: Item;
+  row?: Partial<Item>;
   options: ResponseData['choices'];
   canFinance?: boolean;
   save: (b: Record<string, unknown>) => Promise<void>;
@@ -105,7 +105,7 @@ export function OperationForm({ section, action, row, options, canFinance = true
           }
           for (const [k, v] of form) {
             if (typeof v === 'string')
-              values[k] = v === '__checked__' && (section === 'staff' || k === 'confirm') ? true : v;
+              values[k] = v === '__checked__' && (section === 'staff' || k === 'confirm' || k === 'exempt') ? true : v;
             else if (v.size) {
               if (v.size > 10485760) throw Error('Maximum file size is 10 MB.');
               values.file = await encode(v);
@@ -139,7 +139,8 @@ export function OperationForm({ section, action, row, options, canFinance = true
       {finance && (
         <p>
           Record offline transactions in INR. A discount reduces commission by the amount left after the owner
-          share. No money is transferred.
+          share. Commission adjustment moves an amount from owner share to Moveon (negative reduces commission
+          and requires Super Admin confirmation). No money is transferred.
         </p>
       )}
       {action === 'create' && <p>Select a customer or enter a new name and phone.</p>}
@@ -158,7 +159,9 @@ export function OperationForm({ section, action, row, options, canFinance = true
           .filter((k) => !hidden[k])
           .map((k) => {
             const checkbox =
-              (section === 'staff' && [...permissions, 'active', 'super'].includes(k)) || k === 'confirm';
+              (section === 'staff' && [...permissions, 'active', 'super'].includes(k)) ||
+              k === 'confirm' ||
+              k === 'exempt';
             const val = row?.[k];
             const initial = String(
               k === 'date'
@@ -186,7 +189,7 @@ export function OperationForm({ section, action, row, options, canFinance = true
             const originals =
               k === 'original' && Array.isArray(row?.entries)
                 ? row.entries
-                    .filter((e: Item) => e.status === 'received')
+                    .filter((e: Item) => String(e.status) === 'received')
                     .map((e: Item) => ({
                       id: e.id,
                       label: String(e.reference) + ' · ' + String(e.kind) + ' · ₹' + Number(e.amount) / 100,

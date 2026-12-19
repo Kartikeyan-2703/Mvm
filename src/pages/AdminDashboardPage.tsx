@@ -155,6 +155,7 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
                 ['rejected', 'Rejected'],
                 ['inactive', 'Inactive'],
                 ['featured', 'Featured Vehicles'],
+                ['archived', 'Archived'],
               ].map(([v, label]) => (
                 <button className={v === vehicleView ? 'solid' : ''} key={v} onClick={() => setView(v)}>
                   {label}

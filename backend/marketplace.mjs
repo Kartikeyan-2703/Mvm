@@ -341,6 +341,7 @@ async function change(db, storage, id, admin, body) {
             'UPDATE moveon.files SET public_key=NULL WHERE session_id IN (SELECT id FROM moveon.upload_sessions WHERE listing_id=$1)',
             id,
           );
+          await q('UPDATE moveon.listings SET featured=NULL WHERE id=$1', id);
         }
         await q('SELECT moveon.transition($1,$2,$3,$4)', id, action, admin, reason || null);
         if (action === 'more_info_required') editToken = await issueLink(q, id, admin);
@@ -428,7 +429,7 @@ export function marketplace({ db, storage, auth, json }) {
  LEFT JOIN moveon.notification_reads r ON r.notification_id=n.id AND r.admin_id=$1 ORDER BY n.id DESC`,
         admin,
       );
-    const [kind, key] = path.split('/');
+    const [kind, key, sub] = path.split('/');
     if (kind === 'read' && method === 'POST' && /^\d+$/.test(key)) {
       await q(
         'INSERT INTO moveon.notification_reads(notification_id,admin_id) VALUES($1,$2) ON CONFLICT DO NOTHING',
@@ -476,6 +477,40 @@ export function marketplace({ db, storage, auth, json }) {
         );
         ensure(l, 404);
         return { ...(await answers(tx, key, l)), revision: l.revision };
+      });
+    }
+    if (kind === 'requests' && get && sub === 'preview') {
+      return db.transaction(async (tx) => {
+        const d = await detail(query(tx), key);
+        const l = d.listing;
+        return {
+          id: l.id,
+          reference: l.reference,
+          title: l.title,
+          category: l.category,
+          city: l.city,
+          summary: l.summary,
+          description: l.description,
+          dimensions: [l.length, l.width, l.height].join(' × ') + ' ' + l.dimension_unit,
+          condition: l.condition,
+          equipment: l.equipment,
+          power_sources: l.power_sources,
+          water: l.fresh_tank || l.external_water,
+          electrical: l.electrical,
+          event_use: l.event_use,
+          business_use: l.business_use,
+          availability: l.availability,
+          available_from: l.available_from,
+          deposit_paise: l.deposit_paise,
+          photos: d.files
+            .filter((f) => f.kind === 'photo' && (l.status !== 'published' || f.approved_by))
+            .map((f) => ({ id: f.id, url: '/api/admin/photos/' + f.id, cover: f.cover })),
+          prices: d.rates.map((r) => ({
+            period: r.period,
+            quoteRequired: r.quote_required,
+            customerPaise: r.quote_required ? null : r.customer_paise,
+          })),
+        };
       });
     }
     if (kind === 'requests' && get)
