@@ -1,32 +1,34 @@
-# React + TypeScript + Vite
+# Moveon Motors
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Repository layout
 
-Currently, two official plugins are available:
+- [frontend](frontend/) contains the React app, public assets, Tailwind and Vite configuration. Production builds go to `frontend/dist/`.
+- [backend](backend/README.md) contains the API, connection adapter, local services and backend tests.
+- [database](database/README.md) contains the PostgreSQL schema migrations, migration engine and CLI.
+- [shared](shared/) contains city data, validation, pricing and other modules used on both sides.
+- [e2e](e2e/) contains Playwright tests against both services. [docs](docs/) contains requirements and verification notes.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Local setup
 
-## React Compiler
+Use Node 24.13 or later. Run commands from the repository root. The root npm workspace installs the frontend and common tools. The backend keeps its independent lockfile.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```powershell
+npm ci
+npm --prefix backend ci
+npm run dev:local
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open http://127.0.0.1:5174 for the app with the local API. See the [admin walkthrough](docs/admin-local.md). For frontend development alone use `npm run dev` on port 5173. The frontend alone cannot accept submissions.
+
+## Checks
+
+```powershell
+npx tsc --noEmit
+npm run lint
+npm run build
+node backend/tests/production-bundle.mjs
+npm run test:backend
+npm run test:e2e
+```
+
+For hosting, run the build from the root and publish `frontend/dist`. Configuration for Vite still loads from the root. Only expose public values via VITE_ variables. See [production setup](docs/pending-setup.md).

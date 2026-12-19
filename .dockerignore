@@ -12,3 +12,7 @@ compose.yaml
 .dockerignore
 backend/.pglite
 backend/.storage
+
+**/node_modules
+**/dist
+**/.env*

@@ -1,7 +1,7 @@
 // Run after npm run build. This is a regression check for known development markers.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-const assets = new URL('../../dist/assets/', import.meta.url);
+const assets = new URL('../../frontend/dist/assets/', import.meta.url);
 const files = (await readdir(assets)).filter((file) => file.endsWith('.js'));
 assert.ok(files.length, 'Build the frontend before checking the production bundle.');
 for (const file of files) {

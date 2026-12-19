@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { startLocal } from './local.mjs';
 
@@ -40,6 +41,7 @@ async function runServer() {
     // Keep the original Host so the API can check the browser Origin.
     const proxy = { target: api.origin, changeOrigin: false };
     const vite = await createServer({
+      root: fileURLToPath(new URL('../frontend/', import.meta.url)),
       define: { 'import.meta.env.LOCAL_LISTING_API': 'true' },
       server: {
         host,

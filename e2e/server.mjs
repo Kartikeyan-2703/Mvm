@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ const api = await startLocal(dataDir, async () => {}, auth);
 
 const proxy = { target: api.origin, changeOrigin: false };
 const vite = await createServer({
+  root: fileURLToPath(new URL('../frontend/', import.meta.url)),
   define: { 'import.meta.env.LOCAL_LISTING_API': 'true' },
   server: {
     host: '127.0.0.1',

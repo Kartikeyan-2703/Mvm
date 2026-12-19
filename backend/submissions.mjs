@@ -1,7 +1,7 @@
 import { directory, listingRules } from './directory.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { getCitiesOfState } from '@countrystatecity/countries-browser';
-import { POPULAR_CITIES } from '../src/data/citiesData.ts';
+import { POPULAR_CITIES } from '../shared/citiesData.ts';
 import { consentKeys, validateSubmission } from '../shared/listingValidation.ts';
 import { hash, session, isUuid } from './uploads.mjs';
 import { ensure, RequestError } from './errors.mjs';

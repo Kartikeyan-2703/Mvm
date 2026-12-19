@@ -53,7 +53,7 @@ The command requires the variable, checks the direct Neon hostname and connects 
 
 ## SQL review and manual checks
 
-1. Read [001_listings.sql](migrations/001_listings.sql) for the data model, [002_workflow.sql](migrations/002_workflow.sql) for workflow triggers and [003_uploads.sql](migrations/003_uploads.sql) for temporary upload slots and request hashes.
+1. Read [001_listings.sql](../database/migrations/001_listings.sql) for the data model, [002_workflow.sql](../database/migrations/002_workflow.sql) for workflow triggers and [003_uploads.sql](../database/migrations/003_uploads.sql) for temporary upload slots and request hashes.
 2. Review [the fixture](tests/fixture.mjs) against the form. The owner and listing have independent IDs. Identical contacts remain separate. The database reference is display-only. The idempotency constraint protects listing creation. The later API must return the existing result for a legitimate retry.
 3. Run the local suite. Inspect the 64 transition combinations and the paths for rejection, correction and publication in [verify.mjs](tests/verify.mjs). A submitted listing is private. Only explicit review, approval and pricing permit publication. Changing an owner rate flags recheck and leaves the last customer price in place.
 4. For interactive SQL inspection on a clean scratch database, start a transaction, apply the SQL files in order and run the queries below in the same connection. Roll back when finished.

@@ -8,7 +8,7 @@
   "scripts": {
     "cleanup": "node cleanup.mjs",
     "reminders": "node reminders.mjs",
-    "migrate": "node --env-file-if-exists=.env.local migrate.mjs",
+    "migrate": "node --env-file-if-exists=.env.local ../database/migrate.mjs",
     "test": "node --test tests/phase1.test.mjs tests/phase2.test.mjs tests/phase5.test.mjs tests/dashboard.test.mjs tests/dashboard-completion.test.mjs",
     "test:neon:concurrency": "node --env-file-if-exists=.env.local --test tests/neon-concurrency.test.mjs",
     "test:neon": "node --env-file-if-exists=.env.local --test tests/neon.test.mjs"
