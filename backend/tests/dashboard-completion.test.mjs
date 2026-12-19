@@ -705,3 +705,180 @@ await test('Group 2: workflow, pricing snapshots, discounts, refunds, reversals,
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+await test('Group 3: dashboard metric click-through targets, conversion/approval rates, sorted option labels, per-type notifications & fileMB', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'moveon-group3-'));
+  const auth = localAdminAuth();
+  const app = await startLocal(dir, async () => {}, auth);
+  try {
+    const login = await fetch(app.origin + '/api/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'review', password: auth.code }),
+    });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+
+    const adminCall = async (path, body, expected = 200) => {
+      const r = await fetch(app.origin + '/api/admin/' + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: body === undefined ? { cookie } : { cookie, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = await r.json();
+      assert.equal(r.status, expected, path + ': ' + JSON.stringify(data));
+      return data;
+    };
+
+    // Options sorting by position & display labels in admin + /api/directory
+    await adminCall('ops/options', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      name: 'specialty_coffee',
+      label: 'Specialty Coffee Truck',
+      group: 'category',
+      position: '20',
+      visible: 'yes',
+      status: 'active',
+    });
+    await adminCall('ops/options', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      name: 'wood_oven',
+      label: 'Wood-Fired Pizza Oven',
+      group: 'cooking',
+      position: '5',
+      visible: 'yes',
+      status: 'active',
+    });
+    const optsRes = await adminCall('ops/options?export=1');
+    assert.ok(optsRes.rows.some((o) => o.name === 'wood_oven' && o.label === 'Wood-Fired Pizza Oven'));
+    const woodIdx = optsRes.rows.findIndex((o) => o.name === 'wood_oven');
+    const coffeeIdx = optsRes.rows.findIndex((o) => o.name === 'specialty_coffee');
+    assert.ok(woodIdx >= 0 && coffeeIdx >= 0 && woodIdx < coffeeIdx);
+    const fleetChoices = (await adminCall('ops/fleet')).choices.category;
+    assert.equal(fleetChoices.find((c) => c.id === 'specialty_coffee')?.label, 'Specialty Coffee Truck');
+    const dirData = await (await fetch(app.origin + '/api/directory')).json();
+    assert.equal(dirData.labels.wood_oven, 'Wood-Fired Pizza Oven');
+    assert.ok(
+      dirData.options.findIndex((o) => o.name === 'wood_oven') <
+        dirData.options.findIndex((o) => o.name === 'specialty_coffee'),
+    );
+
+    // Settings: per-notification-type recipients/template + fileMB limit enforcement
+    await adminCall('ops/settings', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      phone: '+919000000000',
+      whatsapp: '+919000000000',
+      email: 'ops@moveonmotors.in',
+      address: 'Chennai HQ',
+      monthDays: '30',
+      advancePercent: '25',
+      dueDays: '3',
+      refundDays: '7',
+      reminderDays: '7',
+      holdMinutes: '1440',
+      signed: 'yes',
+      paid: 'yes',
+      minPhotos: '3',
+      maxPhotos: '15',
+      fileMB: '1',
+      linkDays: '7',
+      dailyRule: 'percent',
+      daily: '10',
+      weeklyRule: 'percent',
+      weekly: '10',
+      monthlyRule: 'percent',
+      monthly: '10',
+      eventRule: 'percent',
+      event: '10',
+      recipients: 'default@moveon.test',
+      template: 'DEFAULT [{section}] {reference} · {status}',
+      notificationRules: JSON.stringify({
+        enquiry_created: {
+          recipients: 'leads@moveon.test',
+          template: 'LEAD ALERT {reference} ({status})',
+        },
+      }),
+    });
+
+    // fileMB = 1 rejects a 2 MiB file presign with 413
+    const sess = await (
+      await fetch(app.origin + '/api/upload-sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ turnstile: 'test' }),
+      })
+    ).json();
+    const bigRes = await fetch(app.origin + '/api/uploads/presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + sess.session },
+      body: JSON.stringify({ kind: 'photos', name: 'big.jpg', type: 'image/jpeg', size: 2 * 1024 * 1024 }),
+    });
+    assert.equal(bigRes.status, 413);
+
+    // Create an owner (owner_registration) + enquiry (enquiry_created) + CSV export (should be excluded from notifications)
+    const ownerRes = await adminCall('ops/owners', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      full_name: 'Notif Owner',
+      mobile: '+919876543219',
+      whatsapp: '+919876543219',
+      email: 'notif-owner@example.com',
+      address: 'T Nagar',
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      pin: '600017',
+      owner_type: 'individual',
+      contact_preference: 'phone',
+      verification: 'verified',
+      account: 'active',
+    });
+    assert.ok(ownerRes.id);
+
+    const enqRes = await fetch(app.origin + '/api/enquiries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({
+        data: {
+          source: 'contact',
+          name: 'Lead One',
+          phone: '9888877777',
+          city: 'Chennai',
+          topic: 'Vehicle Rental Enquiry',
+          message: 'Looking for food truck',
+          consent: 'yes',
+        },
+        turnstile: 'test',
+      }),
+    });
+    assert.equal(enqRes.status, 200);
+    await adminCall('ops/owners?export=1');
+
+    const notices = await adminCall('ops/notifications');
+    assert.ok(!notices.rows.some((n) => n.action === 'Export CSV'));
+    const enqNotice = notices.rows.find((n) => n.section === 'enquiries');
+    assert.equal(enqNotice.type, 'enquiry_created');
+    assert.equal(enqNotice.failure, null);
+    assert.match(enqNotice.message, /^LEAD ALERT MOV-ENQ-000001 \(new\)$/);
+    const ownNotice = notices.rows.find((n) => n.section === 'owners');
+    assert.equal(ownNotice.type, 'owner_registration');
+    assert.equal(ownNotice.failure, null);
+    assert.match(ownNotice.message, /^DEFAULT \[owners\]/);
+
+    // Verify dashboard metrics include conversion rate & approval time AND every target link count matches metric total
+    const dash = await adminCall('ops/dashboard');
+    assert.ok(dash.kpis.some((m) => m.label === 'Average approval time' && m.value === 'hours'));
+    assert.ok(dash.kpis.some((m) => m.label === 'Enquiry conversion rate' && m.value === '%'));
+    for (const m of dash.metrics) {
+      if (!m.target || m.value) continue; // count metrics must match exact filtered target endpoint count!
+      const qStr = new URLSearchParams(m.target.filters).toString();
+      const targetRes = await adminCall('ops/' + m.target.section + (qStr ? '?' + qStr : ''));
+      assert.equal(targetRes.count, m.total, m.label + ' mismatch on ' + m.target.section + '?' + qStr);
+    }
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

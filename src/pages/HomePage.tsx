@@ -331,7 +331,7 @@ export function HomePage() {
   const dir=useDirectory()
  const content=dir?.content
  const categories=dir?.options.filter(o=>o.group==='category')
- const types=categories?[VEHICLE_TYPE_OPTIONS[0],...categories.map(o=>VEHICLE_TYPE_OPTIONS.find(v=>v.value.toLowerCase()==='food '+o.name)||{value:o.name,label:o.name.replaceAll('_',' ')})]:VEHICLE_TYPE_OPTIONS
+ const types=categories?[VEHICLE_TYPE_OPTIONS[0],...categories.map(o=>o.label?{value:o.name,label:o.label}:VEHICLE_TYPE_OPTIONS.find(v=>v.value.toLowerCase()==='food '+o.name)||{value:o.name,label:o.name.replaceAll('_',' ')})]:VEHICLE_TYPE_OPTIONS
  const selected=VEHICLES.filter(v=>v.featured!=null&&v.city===selectedCity)
  const featuredVehicles = selected.length?selected.slice(0,3): (cityData?.featuredVehicles ?? VEHICLES.slice(0, 3)).slice(0, 3);
   const hasExactCityMatches = cityData?.hasExactMatches ?? true;

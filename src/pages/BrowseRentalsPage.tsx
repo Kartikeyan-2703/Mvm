@@ -167,7 +167,7 @@ export function BrowseRentalsPage() {
                 <h3 className="text-label-lg text-on-surface" data-design-text-token="label-lg">
                   Equipment &amp; Utilities
                 </h3>
-                {directory&&<select className="w-full rounded-lg border-outline-variant text-sm" aria-label="Equipment" value={equipment} onChange={e=>setEquipment(e.target.value)}><option value="">All equipment</option>{directory.options.filter(o=>o.group!=='category').map(o=><option value={o.name} key={o.name}>{o.name.replaceAll('_',' ')}</option>)}</select>}<label className="flex items-center gap-2.5 cursor-pointer">
+                {directory&&<select className="w-full rounded-lg border-outline-variant text-sm" aria-label="Equipment" value={equipment} onChange={e=>setEquipment(e.target.value)}><option value="">All equipment</option>{directory.options.filter(o=>o.group!=='category').map(o=><option value={o.name} key={o.name}>{o.label||o.name.replaceAll('_',' ')}</option>)}</select>}<label className="flex items-center gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     id="flt-generator"

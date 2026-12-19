@@ -55,18 +55,37 @@ function queryFor({ section, filters, id }: Location) {
   }
   return 'ops/' + section + '?' + new URLSearchParams(f);
 }
-export function Operations({ initial, access, view }: { initial: string; access: string[]; view: string }) {
+export function Operations({
+  initial,
+  access,
+  view,
+  initialFilters,
+  onFiltersChange,
+  onJump,
+  onNoticeRead,
+}: {
+  initial: string;
+  access: string[];
+  view: string;
+  initialFilters?: Filters;
+  onFiltersChange?: (f: Filters) => void;
+  onJump?: (section: string, filters: Filters) => void;
+  onNoticeRead?: () => void;
+}) {
   const [stack, setStack] = useState<Location[]>([
     {
       section: initial,
       filters:
         initial === 'fleet' && view !== 'fleet'
-          ? view === 'featured'
-            ? { featured: 'yes' }
-            : view === 'submitted'
-              ? { status: 'submitted,under_review' }
-              : { status: view }
-          : {},
+          ? {
+              ...(initialFilters || {}),
+              ...(view === 'featured'
+                ? { featured: 'yes' }
+                : view === 'submitted'
+                  ? { status: 'submitted,under_review' }
+                  : { status: view }),
+            }
+          : initialFilters || {},
     },
   ]);
   const here = stack[stack.length - 1];
@@ -75,6 +94,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [version, reload] = useState(0);
+  const [contentPreview, setContentPreview] = useState(false);
   const path = queryFor(here);
   const params = new URLSearchParams(path.split('?')[1]);
   useEffect(() => {
@@ -94,6 +114,8 @@ export function Operations({ initial, access, view }: { initial: string; access:
     setMessage('');
     setError('');
     setData(undefined);
+    setContentPreview(false);
+    if (next.length === 1 && !next[0].id && !next[0].action) onFiltersChange?.(next[0].filters);
     setStack(next);
     reload((n) => n + 1);
   }
@@ -103,7 +125,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
   const filter = (fields: Filters) => navigate([...stack.slice(0, -1), { section, filters: fields }]);
   const open = (a: string) => go(section, id, f, a);
   const can = (k: string) => access.includes(k);
-  const row = id ? data?.rows[0] : undefined;
+  const row = id ? data?.rows[0] : section === 'settings' && !action ? data?.rows[0] : undefined;
   const report = section === 'dashboard' || !!f.report;
   const page = Number(f.page || 0);
   const fail = (e: Error) => setError(e.message);
@@ -213,11 +235,45 @@ export function Operations({ initial, access, view }: { initial: string; access:
             </h3>
           )}
           {section === 'content' && (
-            <article className="my-4 whitespace-pre-wrap">
-              <h2>{String(r.name)}</h2>
-              {String(r.text)}
-              {r.image ? <img className="max-h-48" src={String(r.image)} alt="" /> : null}
-            </article>
+            <div className="my-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+                <h2>{String(r.name)}</h2>
+                <button type="button" className={contentPreview ? 'solid' : ''} onClick={() => setContentPreview((v) => !v)}>
+                  {contentPreview ? 'Hide preview' : 'Preview section'}
+                </button>
+              </div>
+              {String(r.name) === 'FAQ' ? (
+                <div className="grid gap-2">
+                  {String(r.text || '')
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((line, idx) => {
+                      const [q, ...rest] = line.split('|');
+                      return (
+                        <details key={idx} open={contentPreview} className="p-3 rounded-lg border border-outline-variant bg-surface-low">
+                          <summary className="font-semibold cursor-pointer">{q.trim()}</summary>
+                          <p className="mt-1 text-sm text-on-surface-variant">{rest.join('|').trim() || '—'}</p>
+                        </details>
+                      );
+                    })}
+                </div>
+              ) : (
+                <article className="whitespace-pre-wrap">
+                  {String(r.text)}
+                  {r.image ? <img className="max-h-48 mt-3" src={String(r.image)} alt="" /> : null}
+                </article>
+              )}
+              {contentPreview && (
+                <div className="mt-4 p-4 rounded-xl border-2 border-primary bg-surface-low" aria-label="Content preview">
+                  <small className="block font-semibold text-primary mb-2">
+                    {status === 'draft' ? 'Draft preview — publish when ready' : 'Published website preview'}
+                  </small>
+                  <p className="text-sm font-medium">{String(r.name)} (effective {String(r.effective || 'today')})</p>
+                  {String(r.name) !== 'FAQ' && <p className="text-sm mt-1 whitespace-pre-wrap">{String(r.text)}</p>}
+                </div>
+              )}
+            </div>
           )}
           <dl className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4 my-5">
             {Object.entries(r)
@@ -300,7 +356,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
               </>
             )}
             {['owners', 'customers', 'staff', 'settings', 'locations', 'options'].includes(section) && (
-              <button onClick={() => open('update')}>Edit</button>
+              <button onClick={() => go(section, String(r.id), f, 'update')}>Edit</button>
             )}
             {section === 'drafts' && status === 'draft' && (
               <>
@@ -448,7 +504,10 @@ export function Operations({ initial, access, view }: { initial: string; access:
   function select(r: Item) {
     if (section === 'notifications') {
       admin('ops/notifications', { id: r.id, key: crypto.randomUUID() })
-        .then(() => go(r.section === 'vehicles' ? 'fleet' : String(r.section), String(r.record)))
+        .then(() => {
+          onNoticeRead?.();
+          go(r.section === 'vehicles' ? 'fleet' : String(r.section), String(r.record));
+        })
         .catch(fail);
     } else if (report)
       go(
@@ -465,7 +524,7 @@ export function Operations({ initial, access, view }: { initial: string; access:
         {stack.length > 1 && <button onClick={back}>← Back</button>}
         <h2>{human(section)}</h2>
         <button onClick={() => navigate(stack)}>Reload</button>
-        {!id && !action && actions[section] && !(section === 'settings' && data?.count) ? (
+        {!id && !action && actions[section] && !(section === 'settings' && (data?.count || data?.rows.length)) ? (
           <button className="solid" onClick={() => open(actions[section])}>
             {section === 'calendar'
               ? 'Block dates'
@@ -644,16 +703,27 @@ export function Operations({ initial, access, view }: { initial: string; access:
               </form>
               {report && (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 mt-6">
-                  {data.metrics?.map((m) => (
+                  {[...(data.metrics || []), ...(data.kpis || [])].map((m) => (
                     <button
                       key={m.label}
                       style={{ textAlign: 'left', borderRadius: 16, padding: '14px 18px' }}
                       className={f.metric === m.label ? 'solid' : ''}
-                      onClick={() => filter({ ...f, metric: m.label, page: '0' })}
+                      onClick={() => {
+                        if (section === 'dashboard' && m.target) {
+                          if (onJump) onJump(m.target.section, m.target.filters);
+                          else go(m.target.section, undefined, m.target.filters);
+                        } else filter({ ...f, metric: m.label, page: '0' });
+                      }}
                     >
                       <span className="block text-xs">{m.label}</span>
                       <strong className="block font-headline text-lg mt-1">
-                        {m.value && m.value !== 'days' ? money(m.total) : m.total}
+                        {m.value === '%'
+                          ? `${m.total}%`
+                          : m.value === 'hours'
+                            ? `${m.total} h`
+                            : m.value && m.value !== 'days'
+                              ? money(m.total)
+                              : m.total}
                       </strong>
                     </button>
                   ))}
@@ -695,7 +765,11 @@ export function Operations({ initial, access, view }: { initial: string; access:
                     {r.photo ? (
                       <img className="rounded-lg w-20 mb-1" alt="" src={'/api/admin/photos/' + r.photo} />
                     ) : null}
-                    <b>{show('reference', r.reference || r.name || r.action || r.id)}</b>
+                    <b>
+                      {section === 'options' && r.label
+                        ? String(r.label)
+                        : show('reference', r.reference || r.name || r.action || r.id)}
+                    </b>
                     <p>
                       {[
                         r.title,

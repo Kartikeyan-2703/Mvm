@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  NOTIFICATION_TYPES,
   choices,
   fieldLabel,
   forms,
@@ -47,6 +48,12 @@ export function OperationForm({ section, action, row, options, canFinance = true
   const [kind, setKind] = useState(action === 'settle' ? String(row?.kind) : 'advance');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [rules, setRules] = useState<Record<string, { recipients?: string; template?: string }>>(() => {
+    const raw = row?.notificationRules;
+    return raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, { recipients?: string; template?: string }>)
+      : {};
+  });
   const lock = useRef(false);
   const key = useRef(crypto.randomUUID());
   const fields = forms[action] || forms[section];
@@ -112,6 +119,7 @@ export function OperationForm({ section, action, row, options, canFinance = true
               values.mime = v.type;
             }
           }
+          if (section === 'settings') values.notificationRules = JSON.stringify(rules);
           await save(values);
         } catch (err) {
           setError((err as Error).message);
@@ -195,13 +203,17 @@ export function OperationForm({ section, action, row, options, canFinance = true
                       label: String(e.reference) + ' · ' + String(e.kind) + ' · ₹' + Number(e.amount) / 100,
                     }))
                 : null;
-            const opts =
+            const rawOpts =
               originals ||
               options[k] ||
               list
                 ?.split('|')
                 .filter((v) => v !== 'converted')
-                .map((id) => ({ id, label: human(id) }));
+                .map((id) => ({ id, label: k === 'state' ? id : human(id) }));
+            const opts =
+              rawOpts && val && !rawOpts.some((o) => String(o.id) === String(val))
+                ? [...rawOpts, { id: String(val), label: String(val) }]
+                : rawOpts;
             return (
               <label className="min-w-0" key={k}>
                 {checkbox && (
@@ -257,6 +269,47 @@ export function OperationForm({ section, action, row, options, canFinance = true
             );
           })}
       </fieldset>
+      {section === 'settings' && (
+        <details className="mt-4 border border-outline-variant rounded-xl p-3">
+          <summary className="font-semibold cursor-pointer">
+            Per-notification type templates and recipients (optional overrides)
+          </summary>
+          <p className="text-xs text-on-surface-variant mt-1 mb-3">
+            Leave blank to use the default recipients and template above. Fields support {'{reference}'},{' '}
+            {'{section}'}, and {'{status}'}.
+          </p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {NOTIFICATION_TYPES.map((nt) => {
+              const current = rules[nt.key] || {};
+              return (
+                <div key={nt.key} className="p-3 rounded-lg bg-surface-low border border-outline-variant grid gap-2">
+                  <strong className="text-sm">{nt.label}</strong>
+                  <label className="text-xs">
+                    Recipients (comma-separated)
+                    <input
+                      value={current.recipients || ''}
+                      placeholder="Default recipients"
+                      onChange={(e) =>
+                        setRules({ ...rules, [nt.key]: { ...current, recipients: e.target.value } })
+                      }
+                    />
+                  </label>
+                  <label className="text-xs">
+                    Template
+                    <input
+                      value={current.template || ''}
+                      placeholder="Default template"
+                      onChange={(e) =>
+                        setRules({ ...rules, [nt.key]: { ...current, template: e.target.value } })
+                      }
+                    />
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="mt-4 flex gap-3">
         <button className="solid" disabled={busy}>

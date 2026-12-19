@@ -2,6 +2,7 @@ import { ListingIcon } from './ListingIcon';
 import { CityDropdown, ListingDropdown } from './ListingDropdown';
 import { lockedField } from '../../../shared/corrections';
 import { caption, type Answers, type Field, type Section } from './model';
+import { useDirectory } from '../../services/directory';
 
 export interface FieldProps {
   correcting?: boolean;
@@ -22,6 +23,8 @@ const groups: Record<string, string> = {
   sink: 'Cleaning & safety',
 };
 function Control({ field, answers, set, errors, correcting }: FieldProps & { field: Field }) {
+  const dirLabels = useDirectory()?.labels;
+  const labelFor = (key: string) => dirLabels?.[key] || caption(key);
   const { path, label, type, options = [], optional, hint } = field;
   const icon = !correcting && icons[path];
   const value = answers[path] ?? '';
@@ -77,7 +80,7 @@ function Control({ field, answers, set, errors, correcting }: FieldProps & { fie
                         )
                       }
                     />
-                    {caption(key)}
+                    {labelFor(key)}
                   </label>
                 </div>
               );

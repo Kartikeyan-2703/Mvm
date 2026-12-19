@@ -101,7 +101,17 @@ export function ListVehiclePage() {
           <SectionCurve />
           <section className="lv-faq">
             <h2>Frequently asked questions</h2>
-            {(faq ? faq.split('\n').map((line) => line.split('|')) : questions).map(([question, answer]) => (
+            {(faq
+              ? faq
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .filter((l) => l.includes('|'))
+                  .map((line) => {
+                    const [question, ...rest] = line.split('|');
+                    return [question.trim(), rest.join('|').trim()] as const;
+                  })
+              : questions
+            ).map(([question, answer]) => (
               <details key={question}>
                 <summary>{question}</summary>
                 <p>{answer}</p>

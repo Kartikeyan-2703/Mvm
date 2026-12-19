@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 interface Directory {
   cities: { name: string; state: string; active: boolean; accepts: string; description: string }[];
-  options: { group: string; name: string; visible: string }[];
+  options: { group: string; name: string; label?: string; visible: string }[];
+  labels?: Record<string, string>;
   content: Record<string, { text: string; image: string; effective: string }>;
   contact: Record<string, string>;
   minPhotos: number;

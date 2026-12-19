@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AdminGate, AdminRequests } from '../components/AdminRequests';
 import { useInbox } from '../services/useInbox';
 import { Operations } from '../components/Operations';
-import { tabs as PRIMARY_NAV } from '../services/operations';
+import { tabs as PRIMARY_NAV, type Filters, type ResponseData } from '../services/operations';
 import { admin } from '../services/admin';
 export function AdminDashboardPage() {
   return <AdminGate>{(name, logout) => <Dashboard name={name} logout={logout} />}</AdminGate>;
@@ -14,17 +14,28 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
   const [access, setAccess] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [vehicleView, setView] = useState('requests');
+  const [unreadNotices, setUnreadNotices] = useState(0);
+  const [savedFilters, setSavedFilters] = useState<Record<string, Filters>>({});
+  const [jumpTick, setJumpTick] = useState(0);
+  const refreshNotices = (p: string[]) => {
+    if (!p.includes('notifications')) return;
+    admin<ResponseData>('ops/notifications')
+      .then((d) => setUnreadNotices(d.rows.filter((r) => !r.read).length))
+      .catch(() => {});
+  };
   useEffect(() => {
     admin<string[]>('ops/access')
       .then((p) => {
         setAccess(p);
         setActiveTab(PRIMARY_NAV.find((t) => p.includes(t.id))?.id || '');
+        refreshNotices(p);
       })
       .catch((e) => setError(e.message));
   }, []);
   const inbox = useInbox(access.includes('enquiries'));
   function handleNavClick(item: (typeof PRIMARY_NAV)[number]) {
     inbox.refresh();
+    refreshNotices(access);
     setActiveTab(item.id);
     setSidebarOpen(false);
   }
@@ -84,6 +95,11 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
                     {item.id === 'enquiries' && inbox.count > 0 && (
                       <strong className="inline-block rounded-full whitespace-nowrap bg-primary-container text-primary px-2">
                         {inbox.count} new
+                      </strong>
+                    )}
+                    {item.id === 'notifications' && unreadNotices > 0 && (
+                      <strong className="inline-block rounded-full whitespace-nowrap bg-primary-container text-primary px-2">
+                        {unreadNotices} unread
                       </strong>
                     )}
                   </span>
@@ -168,12 +184,42 @@ function Dashboard({ name, logout }: { name: string; logout: () => void }) {
               <AdminRequests />
             ) : (
               <Operations
-                key={activeTab + vehicleView}
+                key={activeTab + vehicleView + ':' + jumpTick}
                 access={access}
                 initial={
                   activeTab === 'vehicles' ? (vehicleView === 'drafts' ? 'drafts' : 'fleet') : activeTab
                 }
                 view={activeTab === 'vehicles' ? (vehicleView === 'requests' ? 'fleet' : vehicleView) : ''}
+                initialFilters={
+                  savedFilters[activeTab + ':' + (activeTab === 'vehicles' ? vehicleView : '')]
+                }
+                onFiltersChange={(filters) => {
+                  const k = activeTab + ':' + (activeTab === 'vehicles' ? vehicleView : '');
+                  setSavedFilters((prev) => ({ ...prev, [k]: filters }));
+                }}
+                onJump={(targetSection, targetFilters) => {
+                  if (targetSection === 'fleet') {
+                    const st = targetFilters.status || '';
+                    const v =
+                      st === 'submitted,under_review'
+                        ? 'submitted'
+                        : st === 'more_info_required'
+                          ? 'more_info_required'
+                          : st === 'published'
+                            ? 'published'
+                            : st === 'archived'
+                              ? 'archived'
+                              : 'fleet';
+                    setSavedFilters((prev) => ({ ...prev, ['vehicles:' + v]: targetFilters }));
+                    setView(v);
+                    setActiveTab('vehicles');
+                  } else {
+                    setSavedFilters((prev) => ({ ...prev, [targetSection + ':']: targetFilters }));
+                    setActiveTab(targetSection);
+                  }
+                  setJumpTick((n) => n + 1);
+                }}
+                onNoticeRead={() => refreshNotices(access)}
               />
             )
           ) : (

@@ -12,7 +12,18 @@ export type ResponseData = {
   rows: Item[];
   count: number;
   choices: Record<string, { id: string; label: string }[]>;
-  metrics?: { label: string; value: string; total: number }[];
+  metrics?: {
+    label: string;
+    value: string;
+    total: number;
+    target?: { section: string; filters: Filters };
+  }[];
+  kpis?: {
+    label: string;
+    value: string;
+    total: number;
+    target?: { section: string; filters: Filters };
+  }[];
 };
 export const tabs = [
   ['dashboard', 'Dashboard', 'dashboard'],
@@ -62,7 +73,7 @@ export const forms: Record<string, string> = {
     'kind amount date payer recipient method transaction holder status original beneficiary type ownerShare file reason confirm',
   fleet: 'featured',
   drafts: 'name city category notes',
-  options: 'name group position visible status',
+  options: 'name label group position visible status',
   locations: 'state name areas description accepts status',
   settings:
     'phone whatsapp email address monthDays advancePercent dueDays refundDays reminderDays holdMinutes signed paid minPhotos maxPhotos fileMB linkDays dailyRule daily weeklyRule weekly monthlyRule monthly eventRule event recipients template',
@@ -91,6 +102,7 @@ export const labels: Filters = {
   maxPhotos: 'Maximum photos (15)',
   fileMB: 'File limit in MB (10)',
   linkDays: 'Edit link days (7)',
+  label: 'Display label',
   quotedOwner: 'Quoted owner rate (₹)',
   quotedPrice: 'Quoted customer rate (₹)',
   expires: 'Hold expiry (IST)',
@@ -108,6 +120,20 @@ export const labels: Filters = {
   super: 'Super Admin',
 };
 export const fieldLabel = (k: string) => labels[k] || human(k.replace(/([A-Z])/g, ' $1'));
+export const NOTIFICATION_TYPES = [
+  { key: 'owner_registration', label: 'Owner registrations' },
+  { key: 'listing_submitted', label: 'New vehicle submissions' },
+  { key: 'listing_decision', label: 'Listing review / publish decisions' },
+  { key: 'enquiry_created', label: 'Customer & event enquiries' },
+  { key: 'enquiry_assigned', label: 'Assigned / awaiting owner enquiries' },
+  { key: 'booking_created', label: 'Bookings & status changes' },
+  { key: 'payment_recorded', label: 'Payments & financial adjustments' },
+  { key: 'reminder_due', label: 'Handover, return & overdue reminders' },
+  { key: 'deposit_refund_due', label: 'Deposit refunds due' },
+  { key: 'payout_pending', label: 'Owner payouts pending' },
+] as const;
+export const INDIAN_STATES =
+  'Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Andaman and Nicobar Islands|Chandigarh|Dadra and Nagar Haveli and Daman and Diu|Delhi|Jammu and Kashmir|Ladakh|Lakshadweep|Puducherry';
 export const options: Filters = {
   groupBy: 'city|source|status|category|period|title|start|owner_name',
   sort: 'newest|oldest',
@@ -147,6 +173,7 @@ export function choices(section: string, k: string) {
   if (k.endsWith('Rule')) return 'percent|fixed';
   if (section === 'content' && k === 'name')
     return 'Homepage|How It Works|FAQ|Contact|Terms & Conditions|Privacy Policy';
+  if ((section === 'locations' || section === 'owners') && k === 'state') return INDIAN_STATES;
   return options[k];
 }
 const currency =

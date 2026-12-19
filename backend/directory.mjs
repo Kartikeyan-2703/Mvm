@@ -23,10 +23,16 @@ export async function directory(db) {
     if (section === 'options' && status === 'active') options.push(data);
   }
   const { phone, email, whatsapp, address, minPhotos, maxPhotos, fileMB } = settings;
+  const labels = Object.fromEntries(
+    options
+      .filter((o) => o.label)
+      .map((o) => [o.name, o.label]),
+  );
   return {
     content,
     cities,
     options: options.sort((a, b) => Number(a.position) - Number(b.position)),
+    labels,
     contact: { phone, email, whatsapp, address },
     minPhotos: Number(minPhotos || 3),
     maxPhotos: Number(maxPhotos || 15),

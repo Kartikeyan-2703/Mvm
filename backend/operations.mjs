@@ -269,7 +269,7 @@ async function mutate(q, section, b, p, admin) {
   const data = {};
   const fields = {
     locations: 'name state areas description accepts',
-    options: 'name group position visible',
+    options: 'name label group position visible',
     drafts: 'name notes owner_id category city',
     settings:
       'phone whatsapp email address monthDays advancePercent dueDays refundDays reminderDays holdMinutes signed paid minPhotos maxPhotos fileMB linkDays daily weekly monthly event dailyRule weeklyRule monthlyRule eventRule recipients template',
@@ -279,6 +279,31 @@ async function mutate(q, section, b, p, admin) {
     const v = b[k] || '';
     ensure(typeof v === 'string' && v.length <= 12000 && !/[<>]/.test(v), 422, 'Use plain text only.');
     data[k] = v.trim();
+  }
+  if (section === 'settings' && b.notificationRules != null && b.notificationRules !== '') {
+    let parsed = b.notificationRules;
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        ensure(false, 422, 'Check notification rules format.');
+      }
+    }
+    ensure(parsed && typeof parsed === 'object' && !Array.isArray(parsed), 422, 'Check notification rules.');
+    const cleanRules = {};
+    for (const [typeKey, rule] of Object.entries(parsed)) {
+      if (!rule || typeof rule !== 'object') continue;
+      ensure(/^[a-z0-9_]{2,40}$/.test(typeKey), 422);
+      const recipients = String(rule.recipients || '').trim();
+      const template = String(rule.template || '').trim();
+      ensure(
+        recipients.length <= 2000 && template.length <= 2000 && !/[<>]/.test(recipients + template),
+        422,
+        'Use plain text only in notification rules.',
+      );
+      if (recipients || template) cleanRules[typeKey] = { recipients, template };
+    }
+    data.notificationRules = cleanRules;
   }
   if (section === 'settings') {
     for (const name of ['signed', 'paid'])
@@ -507,6 +532,20 @@ async function bookings(q, finance) {
     };
   });
 }
+const noticeTypes = {
+  owners: () => 'owner_registration',
+  listings: (e) => (e.status === 'submitted' ? 'listing_submitted' : 'listing_decision'),
+  enquiries: (e) => (e.action === 'update' && (e.assigned || e.status === 'awaiting_owner_response') ? 'enquiry_assigned' : 'enquiry_created'),
+  bookings: (e) => (/due|Overdue/.test(e.action) ? 'reminder_due' : 'booking_created'),
+  finance: (e) =>
+    e.action === 'Payout pending'
+      ? 'payout_pending'
+      : e.action === 'Deposit refund due'
+        ? 'deposit_refund_due'
+        : /due/.test(e.action)
+          ? 'reminder_due'
+          : 'payment_recorded',
+};
 async function notices(q, p, admin) {
   const config = await settings(q);
   for (const r of await bookings(q, true)) {
@@ -544,14 +583,24 @@ async function notices(q, p, admin) {
     }
   }
   const events = await q(
-    "SELECT a.id,a.section,a.record,a.action,a.created_at,log.attempt,log.failure,log.message,a.after_value->>'reference' AS reference,a.after_value->>'status' AS status,s.event IS NOT NULL AS read FROM moveon.activity a LEFT JOIN LATERAL(SELECT attempt,failure,message FROM moveon.delivery_log WHERE event=a.id ORDER BY attempt DESC LIMIT 1) log ON true LEFT JOIN moveon.seen s ON s.event=a.id AND s.admin=$1 WHERE a.section IN ('owners','listings','enquiries','bookings','finance') ORDER BY a.id DESC",
+    "SELECT a.id,a.section,a.record,a.action,a.created_at,log.attempt,log.failure,log.message,a.after_value->>'reference' AS reference,a.after_value->>'status' AS status,a.after_value->>'assigned' AS assigned,s.event IS NOT NULL AS read FROM moveon.activity a LEFT JOIN LATERAL(SELECT attempt,failure,message FROM moveon.delivery_log WHERE event=a.id ORDER BY attempt DESC LIMIT 1) log ON true LEFT JOIN moveon.seen s ON s.event=a.id AND s.admin=$1 WHERE a.section IN ('owners','listings','enquiries','bookings','finance') AND a.action NOT IN ('Export CSV','Viewed document','Viewed private file') ORDER BY a.id DESC",
     admin,
   );
-  for (const event of events)
+  const rules = config.notificationRules && typeof config.notificationRules === 'object' ? config.notificationRules : {};
+  for (const event of events) {
+    const type = (noticeTypes[event.section] || (() => 'booking_created'))(event);
+    event.type = type;
     if (!event.attempt) {
-      const { attempt, message, failure } = await recordMail(q, config, event);
+      const override = rules[type] || {};
+      const resolvedConfig = {
+        ...config,
+        recipients: override.recipients || config.recipients,
+        template: override.template || config.template,
+      };
+      const { attempt, message, failure } = await recordMail(q, resolvedConfig, event);
       Object.assign(event, { attempt, message, failure });
     }
+  }
   return events
     .filter((e) => p.includes(target(e.section)))
     .map((e) => ({
@@ -617,13 +666,42 @@ async function records(q, section, p, admin) {
     default:
       return (
         await q('SELECT * FROM moveon.operations WHERE section=$1 ORDER BY created_at DESC', section)
-      ).map(flat);
+      )
+        .map(flat)
+        .sort((a, b) =>
+          section === 'options'
+            ? Number(a.position || 0) - Number(b.position || 0) || String(a.name).localeCompare(String(b.name))
+            : 0,
+        );
   }
 }
 function filtered(rows, f, section = '') {
   const range = (d, a, b) => (!a || d >= a) && (!b || d <= b);
   const match = rows.filter((r) => {
     if (section === 'fleet' && !f.status && !f.id && !f.export && r.status === 'archived') return false;
+    if (f.upcoming === '1' && !(r.start > today())) return false;
+    if (f.overdue === '1' && !(r.status === 'active' && r.end < today())) return false;
+    if (
+      f.affected === '1' &&
+      !(
+        r.status === 'confirmed' &&
+        rows.some((o) => o.listing_id === r.listing_id && o.status === 'active' && o.end < today())
+      )
+    )
+      return false;
+    if (f.approved === '1' && r.approval_hours == null) return false;
+    if (f.excludeKind && f.excludeKind.split(',').includes(String(r.kind))) return false;
+    if (f.unreversed === '1' && rows.some((e) => e.kind === 'reversal' && e.original === r.id)) return false;
+    if (f.horizon && f._horizonEnd) {
+      const targetDay = f.horizon === 'handover' ? r.start : r.end;
+      const expectedStatus = f.horizon === 'handover' ? 'confirmed' : 'active';
+      if (r.status !== expectedStatus || targetDay < today() || targetDay > f._horizonEnd) return false;
+    }
+    if (f.financeFlag) {
+      if (f.financeFlag === 'refundDue') {
+        if (!(r.held && r.refundDue && r.refundDue <= today())) return false;
+      } else if (!r[f.financeFlag]) return false;
+    }
     if (
       f.group &&
       !(
@@ -660,7 +738,12 @@ function filtered(rows, f, section = '') {
           if (!f._linkedCustomers.includes(String(r[k]))) return false;
         } else if (!f[k].split(',').includes(String(r[k]))) return false;
       }
-    const d = r.date || (r.source ? ist(r.created_at) : r.start) || (r.created_at && ist(r.created_at));
+    const d =
+      f.dateField === 'completed'
+        ? r.completed
+        : f.dateField === 'cancelled'
+          ? r.cancelled
+          : r.date || (r.source ? ist(r.created_at) : r.start) || (r.created_at && ist(r.created_at));
     if (!range(d, f.from, f.to) || !range(r.start, f.requestedFrom, f.requestedTo)) return false;
     if (f.window && (r.end < f.window || r.start > f.until)) return false;
     if (f.featured && !r.featured) return false;
@@ -672,17 +755,28 @@ function filtered(rows, f, section = '') {
 }
 async function reports(q, p, f) {
   const metrics = [];
-  const by = (label, rows, value = '', when = '') => {
+  const kpis = [];
+  const baseFilters = (snapshot, extra = {}) => {
+    const out = {};
+    if (f.city) out.city = f.city;
+    if (!snapshot && f.from) out.from = f.from;
+    if (!snapshot && f.to) out.to = f.to;
+    return { ...out, ...extra };
+  };
+  const by = (label, rows, value = '', when = '', target = null, snapshot = false) => {
+    const scope = snapshot ? (f.city ? { city: f.city } : {}) : f;
     const data = filtered(
       rows.map((r) => ({ ...r, date: when ? r[when] : r.date })),
-      f,
+      scope,
     );
     metrics.push({
       label,
       value,
       total: value ? data.reduce((n, r) => n + r[value], 0) : data.length,
       rows: data,
+      ...(target ? { target } : {}),
     });
+    return data;
   };
   const groups = (label, rows, keys, value = '') => {
     if (!keys.includes(f.groupBy)) return;
@@ -697,28 +791,48 @@ async function reports(q, p, f) {
   const financial = p.includes('finance');
   if (p.includes('enquiries')) {
     const rows = await records(q, 'enquiries', p);
-    by('Enquiries', rows);
+    const allEnq = by('Enquiries', rows, '', '', { section: 'enquiries', filters: baseFilters(false) });
     by(
       'New enquiries',
       rows.filter((r) => r.status === 'new'),
+      '',
+      '',
+      { section: 'enquiries', filters: baseFilters(false, { status: 'new' }) },
     );
     by(
       'Awaiting owner response',
       rows.filter((r) => r.status === 'awaiting_owner_response'),
+      '',
+      '',
+      { section: 'enquiries', filters: baseFilters(false, { status: 'awaiting_owner_response' }) },
     );
     groups('Enquiries', rows, ['source', 'city', 'status']);
-    by(
+    const convertedEnq = by(
       'Converted enquiries',
       rows.filter((e) => e.status === 'converted'),
+      '',
+      '',
+      { section: 'enquiries', filters: baseFilters(false, { status: 'converted' }) },
     );
+    kpis.push({
+      label: 'Enquiry conversion rate',
+      value: '%',
+      total: allEnq.length ? Math.round((convertedEnq.length / allEnq.length) * 1000) / 10 : 0,
+      target: { section: 'enquiries', filters: baseFilters(false, { status: 'converted' }) },
+    });
   }
   for (const key of ['owners', 'customers'])
     if (p.includes(key)) {
       const people = await records(q, key, p);
-      if (key === 'owners') by('Owner registrations', people);
+      if (key === 'owners')
+        by('Owner registrations', people, '', '', { section: 'owners', filters: baseFilters(false) });
       by(
         'Total ' + key,
         people.filter((r) => r.account !== 'inactive').map((r) => ({ ...r, section: key })),
+        '',
+        '',
+        { section: key, filters: baseFilters(true, { account: 'active,restricted' }) },
+        true,
       );
     }
   if (p.includes('vehicles')) {
@@ -726,33 +840,66 @@ async function reports(q, p, f) {
     by(
       'Total vehicles',
       fleet.filter((r) => r.status !== 'archived'),
+      '',
+      '',
+      { section: 'fleet', filters: baseFilters(true) },
+      true,
     );
     by(
       'Published vehicles',
       fleet.filter((r) => r.status === 'published'),
+      '',
+      '',
+      { section: 'fleet', filters: baseFilters(true, { status: 'published' }) },
+      true,
     );
     by(
       'Pending approvals',
       fleet.filter((r) => ['submitted', 'under_review'].includes(r.status)),
+      '',
+      '',
+      { section: 'fleet', filters: baseFilters(true, { status: 'submitted,under_review' }) },
+      true,
     );
     by(
       'Needing correction',
       fleet.filter((r) => r.status === 'more_info_required'),
+      '',
+      '',
+      { section: 'fleet', filters: baseFilters(true, { status: 'more_info_required' }) },
+      true,
     );
     groups('Vehicles', fleet, ['category', 'city', 'status']);
-    by(
+    const approvedRows = by(
       'Approved vehicles',
       fleet.filter((r) => r.approval_hours != null),
+      '',
+      '',
+      { section: 'fleet', filters: baseFilters(false, { approved: '1' }) },
     );
+    kpis.push({
+      label: 'Average approval time',
+      value: 'hours',
+      total: approvedRows.length
+        ? Math.round(
+            (approvedRows.reduce((s, r) => s + Number(r.approval_hours || 0), 0) / approvedRows.length) * 10,
+          ) / 10
+        : 0,
+      target: { section: 'fleet', filters: baseFilters(false, { approved: '1' }) },
+    });
   }
   if (p.includes('bookings') || financial) {
     const rows = await bookings(q, financial);
     const done = rows.filter((r) => r.status === 'completed');
     if (p.includes('bookings')) {
-      by('Bookings', rows);
+      by('Bookings', rows, '', '', { section: 'bookings', filters: baseFilters(false) });
       by(
         'Confirmed bookings',
-        rows.filter((r) => r.status === 'confirmed'),
+        rows.filter((r) => r.status === 'confirmed' && r.start > today()),
+        '',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { status: 'confirmed', upcoming: '1' }) },
+        true,
       );
       groups('Bookings', rows, ['start', 'city', 'title', 'period', 'status']);
       groups(
@@ -761,30 +908,50 @@ async function reports(q, p, f) {
         ['title'],
         'days',
       );
-      by('Completed', done, '', 'completed');
+      by('Completed', done, '', 'completed', {
+        section: 'bookings',
+        filters: baseFilters(false, { status: 'completed', dateField: 'completed' }),
+      });
       by(
         'Cancelled',
         rows.filter((r) => r.status === 'cancelled'),
         '',
         'cancelled',
+        { section: 'bookings', filters: baseFilters(false, { status: 'cancelled', dateField: 'cancelled' }) },
       );
       const horizon = add(today(), Number((await settings(q)).reminderDays || 7));
       const upcoming = (day) => day >= today() && day <= horizon;
       by(
         'Upcoming handovers',
         rows.filter((r) => r.status === 'confirmed' && upcoming(r.start)),
+        '',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { horizon: 'handover' }) },
+        true,
       );
       by(
         'Upcoming returns',
         rows.filter((r) => r.status === 'active' && upcoming(r.end)),
+        '',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { horizon: 'return' }) },
+        true,
       );
       by(
         'Active rentals',
         rows.filter((r) => r.status === 'active'),
+        '',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { status: 'active' }) },
+        true,
       );
       by(
         'Overdue returns',
         rows.filter((r) => r.status === 'active' && r.end < today()),
+        '',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { status: 'active', overdue: '1' }) },
+        true,
       );
       by(
         'Affected bookings',
@@ -793,11 +960,17 @@ async function reports(q, p, f) {
             r.status === 'confirmed' &&
             rows.some((o) => o.listing_id === r.listing_id && o.status === 'active' && o.end < today()),
         ),
+        '',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { status: 'confirmed', affected: '1' }) },
+        true,
       );
       by(
         'Booked days',
         rows.filter((r) => ['active', 'confirmed', 'completed'].includes(r.status)),
         'days',
+        '',
+        { section: 'bookings', filters: baseFilters(false, { status: 'confirmed,active,completed' }) },
       );
     }
     if (financial) {
@@ -806,15 +979,22 @@ async function reports(q, p, f) {
         rows.filter((r) => ['confirmed', 'active', 'completed'].includes(r.status)),
         'rent',
         'start',
+        { section: 'bookings', filters: baseFilters(false, { status: 'confirmed,active,completed' }) },
       );
-      by('Commission earned', done, 'commission', 'completed');
+      by('Commission earned', done, 'commission', 'completed', {
+        section: 'bookings',
+        filters: baseFilters(false, { status: 'completed', dateField: 'completed' }),
+      });
       groups(
         'Earned commission',
         done.map((r) => ({ ...r, date: r.completed })),
         ['owner_name', 'city', 'title'],
         'commission',
       );
-      by('Other service revenue', done, 'serviceRevenue', 'completed');
+      by('Other service revenue', done, 'serviceRevenue', 'completed', {
+        section: 'bookings',
+        filters: baseFilters(false, { status: 'completed', dateField: 'completed' }),
+      });
       for (const [label, k] of [
         ['Unpaid balances', 'balance'],
         ['Deposits held', 'held'],
@@ -824,16 +1004,25 @@ async function reports(q, p, f) {
           label,
           rows.filter((r) => r[k] > 0),
           k,
+          '',
+          { section: 'bookings', filters: baseFilters(true, { financeFlag: k }) },
+          true,
         );
       by(
         'Deposit refunds due',
         rows.filter((r) => r.held && r.refundDue && r.refundDue <= today()),
         'held',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { financeFlag: 'refundDue' }) },
+        true,
       );
       by(
         'Pending payouts',
         rows.filter((r) => r.eligible),
         'payable',
+        '',
+        { section: 'bookings', filters: baseFilters(true, { financeFlag: 'eligible' }) },
+        true,
       );
       const entries = await records(q, 'finance', p);
       const valid = entries.filter((r) => !entries.some((e) => e.kind === 'reversal' && e.original === r.id));
@@ -841,29 +1030,41 @@ async function reports(q, p, f) {
         'Pending payout records',
         entries.filter((e) => e.kind === 'payout' && ['pending', 'processing', 'on_hold'].includes(e.status)),
         'amount',
+        '',
+        { section: 'finance', filters: baseFilters(true, { kind: 'payout', status: 'pending,processing,on_hold' }) },
+        true,
       );
       by(
         'Payments collected',
         valid.filter((r) => r.status === 'received' && r.kind !== 'deposit'),
         'amount',
+        '',
+        { section: 'finance', filters: baseFilters(false, { status: 'received', excludeKind: 'deposit', unreversed: '1' }) },
       );
       by(
         'Refunds',
         entries.filter((r) => r.status === 'refunded'),
         'amount',
+        '',
+        { section: 'finance', filters: baseFilters(false, { status: 'refunded' }) },
       );
       by(
         'Payouts',
         entries.filter((r) => r.status === 'paid'),
         'amount',
+        '',
+        { section: 'finance', filters: baseFilters(false, { status: 'paid' }) },
       );
       by(
         'Adjustments',
         entries.filter((r) => r.status === 'posted'),
         'amount',
+        '',
+        { section: 'finance', filters: baseFilters(false, { status: 'posted' }) },
       );
     }
   }
+  metrics.kpis = kpis;
   return metrics;
 }
 export async function operations(db, auth, user, section, b, f, res) {
@@ -905,16 +1106,18 @@ export async function operations(db, auth, user, section, b, f, res) {
       await q('INSERT INTO moveon.commands VALUES($1,$2,$3)', b.key, admin, JSON.stringify({ id }));
       return { id, code };
     }
-    let rows, metrics, recent, calendar;
+    let rows, metrics, kpis, recent, calendar;
     if (section === 'dashboard' || (section === 'finance' && f.report)) {
       const all = await reports(q, p, f);
       recent = all
         .filter((m) => ['Enquiries', 'Bookings'].includes(m.label))
         .flatMap((m) => m.rows.slice(0, 3));
       metrics = all.map(({ rows: _rows, ...m }) => m);
+      kpis = all.kpis;
       rows = all.find((m) => m.label === f.metric)?.rows || [];
     } else {
       const filterState = { ...f };
+      if (f.horizon) filterState._horizonEnd = add(today(), Number((await settings(q)).reminderDays || 7));
       if (f.customer_id && ['bookings', 'enquiries'].includes(section)) {
         const [targetCus] = await q('SELECT id,linked_to FROM moveon.customers WHERE id=$1', f.customer_id);
         const rootId = targetCus?.linked_to || f.customer_id;
@@ -955,7 +1158,7 @@ export async function operations(db, auth, user, section, b, f, res) {
         "SELECT city AS id,city AS label FROM (SELECT city FROM moveon.listings UNION SELECT city FROM moveon.owners UNION SELECT city FROM moveon.customers UNION SELECT data->>'name' FROM moveon.operations WHERE section='locations' AND status='active' UNION SELECT 'Chennai') cities WHERE city IS NOT NULL ORDER BY city",
       );
       choices.category = await q(
-        "SELECT data->>'name' AS id,data->>'name' AS label FROM moveon.operations WHERE section='options' AND data->>'group'='category' AND status='active'",
+        "SELECT data->>'name' AS id,COALESCE(NULLIF(data->>'label',''),initcap(replace(data->>'name','_',' '))) AS label FROM moveon.operations WHERE section='options' AND data->>'group'='category' AND status='active' ORDER BY COALESCE(NULLIF(data->>'position',''),'0')::int, id",
       );
     }
     if (['bookings', 'calendar', 'enquiries', 'drafts', 'finance'].includes(section)) {
@@ -1017,6 +1220,6 @@ export async function operations(db, auth, user, section, b, f, res) {
           .map((e) => ({ id: e.id, label: e.reference + ' · ' + e.kind + ' · ₹' + e.amount / 100 }));
       }
     }
-    return { count, rows, metrics, choices, recent, calendar };
+    return { count, rows, metrics, kpis, choices, recent, calendar };
   });
 }
