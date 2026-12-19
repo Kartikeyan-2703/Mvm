@@ -7,18 +7,31 @@ export function Uploads({
   files,
   errors,
   attempted,
+  minPhotos,
+  maxPhotos,
+  maxMB,
 }: {
   files: ReturnType<typeof useAttachments>;
   errors: Record<string, string>;
   attempted: boolean;
+  minPhotos?: number;
+  maxPhotos?: number;
+  maxMB?: number;
 }) {
   const [overLimit, setOverLimit] = useState('');
+  const effectiveMaxMB = maxMB ?? uploads.maxBytes / 1048576;
   return (
     <>
       {(['photos', 'documents'] as const).map((kind) => {
         const photos = kind === 'photos';
         const list = files.items.filter((i) => i.kind === kind);
-        const limit = uploads[kind];
+        const limit = photos
+          ? {
+              ...uploads.photos,
+              min: minPhotos ?? uploads.photos.min,
+              max: maxPhotos ?? uploads.photos.max,
+            }
+          : uploads.documents;
         return (
           <section className="lv-section" key={kind}>
             <h3>
@@ -67,7 +80,7 @@ export function Uploads({
               <span>
                 {limit.min ? limit.min + '–' + limit.max : 'Up to ' + limit.max} files ·{' '}
                 {limit.types.map((t) => t.split('/')[1].toUpperCase()).join(', ')} ·{' '}
-                {uploads.maxBytes / 1048576} MB each
+                {effectiveMaxMB} MB each
               </span>
             </label>
             {overLimit === kind && (

@@ -39,12 +39,15 @@ type Props = {
   row?: Partial<Item>;
   options: ResponseData['choices'];
   canFinance?: boolean;
+  fileMB?: number;
   save: (b: Record<string, unknown>) => Promise<void>;
   cancel: () => void;
 };
 const defaultStaffRights = ['vehicles', 'enquiries', 'owners', 'customers', 'bookings', 'calendar', 'approve', 'active'];
 const financeOnlyBookingFields = ['quotedOwner', 'quotedPrice', 'advance', 'dueDate', 'tax', 'fee', 'ownerFee', 'refundDue'];
-export function OperationForm({ section, action, row, options, canFinance = true, save, cancel }: Props) {
+export function OperationForm({ section, action, row, options, canFinance = true, fileMB = 10, save, cancel }: Props) {
+  const maxFileMB = Math.min(10, Math.max(1, Number(fileMB || 10)));
+  const maxFileBytes = maxFileMB * 1048576;
   const [kind, setKind] = useState(action === 'settle' ? String(row?.kind) : 'advance');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,7 +85,10 @@ export function OperationForm({ section, action, row, options, canFinance = true
         amount: kind === 'reversal',
       }
     : section === 'bookings' && !canFinance
-      ? Object.fromEntries(financeOnlyBookingFields.map((k) => [k, true]))
+      ? {
+          ...Object.fromEntries(financeOnlyBookingFields.map((k) => [k, true])),
+          ...(action === 'confirm' || action === 'edit' ? { confirm: true } : {}),
+        }
       : { name: section === 'staff' && !!row };
   return (
     <form
@@ -114,7 +120,7 @@ export function OperationForm({ section, action, row, options, canFinance = true
             if (typeof v === 'string')
               values[k] = v === '__checked__' && (section === 'staff' || k === 'confirm' || k === 'exempt') ? true : v;
             else if (v.size) {
-              if (v.size > 10485760) throw Error('Maximum file size is 10 MB.');
+              if (v.size > maxFileBytes) throw Error('Maximum file size is ' + maxFileMB + ' MB.');
               values.file = await encode(v);
               values.mime = v.type;
             }
@@ -228,7 +234,7 @@ export function OperationForm({ section, action, row, options, canFinance = true
                     }
                   />
                 )}{' '}
-                {fieldLabel(k)}
+                {k === 'file' ? fieldLabel(k) + ' (' + maxFileMB + ' MB max)' : fieldLabel(k)}
                 {!checkbox &&
                   (opts ? (
                     <select

@@ -50,7 +50,8 @@ function Editor({ id, data, done }: { id: string; data: Correction; done: () => 
         document_type: file.document_type || '',
         expiry: file.expiry || '',
       });
-  const files = useAttachments(items);
+  const maxBytes = dir ? dir.fileMB * 1048576 : undefined;
+  const files = useAttachments(items, maxBytes);
   const answers = answersWithDefaults(raw);
   const pages = sections(
     answers,
@@ -100,7 +101,7 @@ function Editor({ id, data, done }: { id: string; data: Correction; done: () => 
         set={(key, v) => setRaw({ ...raw, [key]: v })}
         errors={{}}
       />
-      <Uploads files={files} errors={{}} attempted={false} />
+      <Uploads files={files} minPhotos={dir?.minPhotos} maxPhotos={dir?.maxPhotos} maxMB={dir?.fileMB} errors={{}} attempted={false} />
       <label>
         Reason
         <input name="reason" required />

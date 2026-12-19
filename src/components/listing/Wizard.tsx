@@ -80,7 +80,7 @@ export function Wizard({
       available.some((c) => c.toLowerCase() === city.toLowerCase()),
     currentYear,
   };
-  const files = useAttachments(initialFiles);
+  const files = useAttachments(initialFiles, dir ? dir.fileMB * 1048576 : undefined);
   const answers = answersWithDefaults(raw);
   const pages = sections(answers, available, categories, equipment, states);
   const fields = pages.map((p) => p.flatMap((s) => s.fields));
@@ -332,7 +332,16 @@ export function Wizard({
               ) : (
                 <Fields sections={visibleSections} {...props} />
               )}
-              {step === 4 && <Uploads files={files} errors={validation} attempted={attempt} />}
+              {step === 4 && (
+                <Uploads
+                  files={files}
+                  minPhotos={dir?.minPhotos}
+                  maxPhotos={dir?.maxPhotos}
+                  maxMB={dir?.fileMB}
+                  errors={validation}
+                  attempted={attempt}
+                />
+              )}
               {step === 5 && (
                 <Review
                   {...props}

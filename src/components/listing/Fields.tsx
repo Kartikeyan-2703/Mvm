@@ -16,16 +16,38 @@ const icons: Record<string, 'person' | 'mail' | 'phone' | 'chat' | undefined> = 
   'owner.mobile': 'phone',
   'owner.whatsapp': 'chat',
 } as const;
-const groups: Record<string, string> = {
-  burner: 'Cooking',
-  refrigerator: 'Storage & refrigeration',
-  prep_counter: 'Preparation & serving',
-  sink: 'Cleaning & safety',
-};
 function Control({ field, answers, set, errors, correcting }: FieldProps & { field: Field }) {
-  const dirLabels = useDirectory()?.labels;
-  const labelFor = (key: string) => dirLabels?.[key] || caption(key);
   const { path, label, type, options = [], optional, hint } = field;
+  const dir = useDirectory();
+  const dirLabels = dir?.labels;
+  const labelFor = (key: string) => dirLabels?.[key] || caption(key);
+  const equipmentGroupTitles: Record<string, string> = {
+    cooking: 'Cooking',
+    storage: 'Storage & refrigeration',
+    'preparation and serving': 'Preparation & serving',
+    'cleaning and safety': 'Cleaning & safety',
+    electrical: 'Electrical',
+    'water and sanitation': 'Water & sanitation',
+  };
+  const groupOrder = Object.keys(equipmentGroupTitles);
+  const fallbackGroup = (k: string) =>
+    ['burner', 'range', 'fryer', 'griddle', 'grill', 'oven', 'microwave', 'other_cooking'].includes(k)
+      ? 'cooking'
+      : ['refrigerator', 'freezer', 'chiller', 'cabinets', 'other_storage'].includes(k)
+        ? 'storage'
+        : ['prep_counter', 'worktable', 'serving_counter', 'serving_window', 'display_cabinet', 'exhaust', 'other_serving'].includes(k)
+          ? 'preparation and serving'
+          : 'cleaning and safety';
+  const groupedOptions =
+    path === 'vehicle.equipment'
+      ? [...options].sort((a, b) => {
+          const ga = dir?.options.find((o) => o.name === a)?.group || fallbackGroup(a);
+          const gb = dir?.options.find((o) => o.name === b)?.group || fallbackGroup(b);
+          const ia = groupOrder.indexOf(ga);
+          const ib = groupOrder.indexOf(gb);
+          return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        })
+      : options;
   const icon = !correcting && icons[path];
   const value = answers[path] ?? '';
   const error = errors[path];
@@ -61,9 +83,21 @@ function Control({ field, answers, set, errors, correcting }: FieldProps & { fie
         <fieldset disabled={attr.disabled} aria-describedby={attr['aria-describedby']}>
           <legend>{title}</legend>
           <div className={multi ? 'lv-multi' : 'lv-toggle'}>
-            {options.map((key) => {
+            {groupedOptions.map((key, idx) => {
               const checked = multi ? selected.includes(key) : value === key;
-              const group = path === 'vehicle.equipment' ? groups[key] : undefined;
+              const currentGroup =
+                path === 'vehicle.equipment'
+                  ? dir?.options.find((o) => o.name === key)?.group || fallbackGroup(key)
+                  : undefined;
+              const prevGroup =
+                path === 'vehicle.equipment' && idx > 0
+                  ? dir?.options.find((o) => o.name === groupedOptions[idx - 1])?.group ||
+                    fallbackGroup(groupedOptions[idx - 1])
+                  : undefined;
+              const group =
+                currentGroup && currentGroup !== prevGroup
+                  ? equipmentGroupTitles[currentGroup] || caption(currentGroup)
+                  : undefined;
               return (
                 <div key={key} className="contents">
                   {group && <strong className="lv-wide">{group}</strong>}

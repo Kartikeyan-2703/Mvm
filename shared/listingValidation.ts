@@ -127,8 +127,16 @@ export function validateSubmission(input: unknown, rules: ListingRules) {
   check(money(v.deposit_paise) && (rules.allowZeroDeposit !== false || v.deposit_paise !== 0),'vehicle.deposit_paise');
   if (v.max_duration != null || v.max_unit != null) {
     check(oneOf(v.max_unit,units),'vehicle.max_unit');
-    check(positive(v.max_duration) && (v.min_unit !== v.max_unit ||
-      Number(v.max_duration) >= Number(v.min_duration)), 'vehicle.max_duration');
+    const unitDays: Record<string, number> = { days: 1, weeks: 7, months: 30 };
+    check(
+      positive(v.max_duration) &&
+        (!positive(v.min_duration) ||
+          !oneOf(v.min_unit, units) ||
+          !oneOf(v.max_unit, units) ||
+          Number(v.max_duration) * unitDays[String(v.max_unit)] >=
+            Number(v.min_duration) * unitDays[String(v.min_unit)]),
+      'vehicle.max_duration',
+    );
   }
   check(v.delivery === (v.delivery_charge !== 'unavailable'),'vehicle.delivery_charge');
   check(v.delivery_charge === 'fixed' ? money(v.delivery_paise) : v.delivery_paise == null,'vehicle.delivery_paise');

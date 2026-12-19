@@ -6,6 +6,10 @@ import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { startLocal } from '../local.mjs';
 import { localAdminAuth } from '../admin-auth.mjs';
+import { runReminders } from '../reminders.mjs';
+import { today } from '../../shared/enquiries.ts';
+import { add } from '../rentals.mjs';
+import { validateSubmission } from '../../shared/listingValidation.ts';
 import { submission } from './fixture.mjs';
 
 await test('Enquiry city rules (Decision 3) and legacy hex vs MOV-ENQ-000001 references', async () => {
@@ -779,8 +783,8 @@ await test('Group 3: dashboard metric click-through targets, conversion/approval
       refundDays: '7',
       reminderDays: '7',
       holdMinutes: '1440',
-      signed: 'yes',
-      paid: 'yes',
+      signed: 'no',
+      paid: 'no',
       minPhotos: '3',
       maxPhotos: '15',
       fileMB: '1',
@@ -867,15 +871,561 @@ await test('Group 3: dashboard metric click-through targets, conversion/approval
     assert.equal(ownNotice.failure, null);
     assert.match(ownNotice.message, /^DEFAULT \[owners\]/);
 
-    // Verify dashboard metrics include conversion rate & approval time AND every target link count matches metric total
+    // Verify dashboard metrics include conversion rate & approval time AND every target metric (counts & money) matches target list total
     const dash = await adminCall('ops/dashboard');
     assert.ok(dash.kpis.some((m) => m.label === 'Average approval time' && m.value === 'hours'));
     assert.ok(dash.kpis.some((m) => m.label === 'Enquiry conversion rate' && m.value === '%'));
     for (const m of dash.metrics) {
-      if (!m.target || m.value) continue; // count metrics must match exact filtered target endpoint count!
-      const qStr = new URLSearchParams(m.target.filters).toString();
-      const targetRes = await adminCall('ops/' + m.target.section + (qStr ? '?' + qStr : ''));
-      assert.equal(targetRes.count, m.total, m.label + ' mismatch on ' + m.target.section + '?' + qStr);
+      assert.ok(m.target, 'Missing target on metric ' + m.label);
+      const qStr = new URLSearchParams({ ...m.target.filters, export: '1' }).toString();
+      const targetRes = await adminCall('ops/' + m.target.section + '?' + qStr);
+      const actual = m.value
+        ? targetRes.rows.reduce((sum, r) => sum + Number(r[m.value] || 0), 0)
+        : targetRes.rows.length;
+      assert.equal(actual, m.total, m.label + ' mismatch on ' + m.target.section + '?' + qStr);
+    }
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await test('Group 4: max duration override, reminders concurrency, evidence fileMB, public next_available_date, concurrent double-click, KPI math, full metric parity & all 10 notification types', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'moveon-group4-'));
+  const auth = localAdminAuth();
+  const app = await startLocal(dir, async () => {}, auth);
+  try {
+    // 1. Validate cross-unit min > max duration is rejected
+    const badDur = submission();
+    badDur.vehicle.city = 'Chennai';
+    badDur.owner.city = 'Chennai';
+    badDur.vehicle.min_duration = 1;
+    badDur.vehicle.min_unit = 'months';
+    badDur.vehicle.max_duration = 7;
+    badDur.vehicle.max_unit = 'days';
+    const durErrs = validateSubmission(badDur, {
+      supportedLocation: () => true,
+      currentYear: 2026,
+    });
+    assert.ok(durErrs['vehicle.max_duration']);
+
+    const cookie = await (async () => {
+      const login = await fetch(app.origin + '/api/local-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'review', password: auth.code }),
+      });
+      assert.equal(login.status, 200);
+      return login.headers.get('set-cookie').split(';')[0];
+    })();
+
+    const adminCall = async (path, body, expected = 200, customCookie = cookie) => {
+      const r = await fetch(app.origin + '/api/admin/' + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers:
+          body === undefined
+            ? { cookie: customCookie }
+            : { cookie: customCookie, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = await r.json();
+      assert.equal(r.status, expected, path + ': ' + JSON.stringify(data));
+      return data;
+    };
+
+    // Configure Settings with fileMB=1, reminderDays=7, plus distinct template & recipient for ALL 10 notification types
+    const allTenTypes = {
+      owner_registration: { recipients: 't1@moveon.test', template: 'T1_OWNER {reference} {status}' },
+      listing_submitted: { recipients: 't2@moveon.test', template: 'T2_SUBMIT {reference} {status}' },
+      listing_decision: { recipients: 't3@moveon.test', template: 'T3_DECISION {reference} {status}' },
+      enquiry_created: { recipients: 't4@moveon.test', template: 'T4_ENQ_NEW {reference} {status}' },
+      enquiry_assigned: { recipients: 't5@moveon.test', template: 'T5_ENQ_ASSIGN {reference} {status}' },
+      booking_created: { recipients: 't6@moveon.test', template: 'T6_BOOKING {reference} {status}' },
+      payment_recorded: { recipients: 't7@moveon.test', template: 'T7_PAY {reference} {status}' },
+      reminder_due: { recipients: 't8@moveon.test', template: 'T8_REMIND {section} {status}' },
+      deposit_refund_due: { recipients: 't9@moveon.test', template: 'T9_DEPREF {section} {status}' },
+      payout_pending: { recipients: 't10@moveon.test', template: 'T10_PAYOUT {section} {status}' },
+    };
+    const settingsRes = await adminCall('ops/settings', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      phone: '+919000000000',
+      whatsapp: '+919000000000',
+      email: 'ops@moveonmotors.in',
+      address: 'Chennai',
+      monthDays: '30',
+      advancePercent: '25',
+      dueDays: '3',
+      refundDays: '0',
+      reminderDays: '7',
+      holdMinutes: '1440',
+      signed: 'no',
+      paid: 'no',
+      minPhotos: '3',
+      maxPhotos: '15',
+      fileMB: '1',
+      linkDays: '7',
+      dailyRule: 'percent',
+      daily: '25',
+      weeklyRule: 'percent',
+      weekly: '25',
+      monthlyRule: 'percent',
+      monthly: '25',
+      eventRule: 'percent',
+      event: '25',
+      recipients: 'fallback@moveon.test',
+      template: 'FALLBACK {section} {reference}',
+      notificationRules: JSON.stringify(allTenTypes),
+    });
+    assert.ok(settingsRes.id);
+    assert.equal((await adminCall('ops/bookings')).fileMB, 1);
+
+    // Create Secondary Admin WITHOUT finance permission
+    const secStaff = await adminCall('ops/staff', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      name: 'secmax',
+      active: true,
+      vehicles: true,
+      enquiries: true,
+      owners: true,
+      customers: true,
+      bookings: true,
+      calendar: true,
+      approve: true,
+    });
+    const secLogin = await fetch(app.origin + '/api/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'secmax', password: secStaff.code }),
+    });
+    const secCookie = secLogin.headers.get('set-cookie').split(';')[0];
+
+    // Helper to submit and approve a vehicle cleanly (with exact approval timing support)
+    const jpeg = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#174c3c' } })
+      .jpeg()
+      .toBuffer();
+    const createPublishedVehicle = async (title, approvalHours, maxDays) => {
+      const sub = submission();
+      sub.vehicle.title = title;
+      sub.vehicle.preferred_periods = ['daily', 'weekly', 'monthly'];
+      if (maxDays != null) {
+        sub.vehicle.max_duration = maxDays;
+        sub.vehicle.max_unit = 'days';
+      }
+      sub.rates = { daily: 800000, weekly: 4000000, monthly: 12000000 };
+      sub.photos = Array.from({ length: 3 }, (_, i) => ({
+        name: `p${i}.jpg`,
+        type: 'image/jpeg',
+        size: jpeg.length,
+        cover: i === 0,
+      }));
+      const { session } = await (
+        await fetch(app.origin + '/api/upload-sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+          body: JSON.stringify({ turnstile: 'test' }),
+        })
+      ).json();
+      const uploaded = [];
+      for (const p of sub.photos) {
+        const slot = await (
+          await fetch(app.origin + '/api/uploads/presign', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
+            body: JSON.stringify({ kind: 'photos', name: p.name, type: p.type, size: p.size }),
+          })
+        ).json();
+        await fetch(app.origin + slot.url, { method: 'PUT', headers: { 'Content-Type': p.type }, body: jpeg });
+        await fetch(app.origin + '/api/uploads/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session },
+          body: JSON.stringify(slot),
+        });
+        uploaded.push({ ...p, uploadId: slot.id });
+      }
+      sub.photos = uploaded;
+      const res = await fetch(app.origin + '/api/listings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + session,
+          'Idempotency-Key': crypto.randomUUID(),
+        },
+        body: JSON.stringify({ data: sub, turnstile: 'test' }),
+      });
+      const created = await res.json();
+      assert.equal(res.status, 200, JSON.stringify(created));
+      const {
+        rows: [lRow],
+      } = await app.db.query('SELECT id,revision FROM moveon.listings WHERE reference=$1', [created.reference]);
+      // Adjust submitted_at for deterministic average approval time (2.0h & 4.0h -> 3.0h)
+      await app.db.query(
+        `UPDATE moveon.listings SET submitted_at = now() - ($2 * interval '1 hour') WHERE id=$1`,
+        [lRow.id, approvalHours],
+      );
+      await adminCall('requests/' + lRow.id, { action: 'under_review', revision: lRow.revision });
+      await adminCall('requests/' + lRow.id, { action: 'approved', revision: lRow.revision + 1 });
+      await adminCall('requests/' + lRow.id, {
+        action: 'price',
+        revision: lRow.revision + 2,
+        reason: 'Pricing 25% commission',
+        rates: [
+          { period: 'daily', type: 'percent', commission: '25', override: '', quote: false },
+          { period: 'weekly', type: 'percent', commission: '25', override: '', quote: false },
+          { period: 'monthly', type: 'percent', commission: '25', override: '', quote: false },
+        ],
+      });
+      await adminCall('requests/' + lRow.id, {
+        action: 'published',
+        revision: lRow.revision + 3,
+        photos: uploaded.map((p) => p.uploadId),
+      });
+      return lRow.id;
+    };
+
+    const v1Id = await createPublishedVehicle('Truck Max-3', 2, 3);
+    const v2Id = await createPublishedVehicle('Truck Unlimited', 4, null);
+
+    // Trigger owner_registration explicitly too
+    await adminCall('ops/owners', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      full_name: 'Extra Owner',
+      mobile: '+919876500001',
+      whatsapp: '+919876500001',
+      email: 'extra-owner@example.com',
+      address: 'Adyar',
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      pin: '600020',
+      owner_type: 'individual',
+      contact_preference: 'phone',
+      verification: 'verified',
+      account: 'active',
+    });
+
+    // Fix 1 tests: booking exceeding max_duration (3 days) on v1Id
+    const cus = await adminCall('ops/customers', {
+      action: 'add',
+      key: crypto.randomUUID(),
+      name: 'Max Test Customer',
+      phone: '+919888800001',
+      email: 'maxcus@example.com',
+      city: 'Chennai',
+      account: 'active',
+    });
+    const overBkg = await adminCall('ops/bookings', {
+      action: 'create',
+      key: crypto.randomUUID(),
+      customer_id: cus.id,
+      listing_id: v1Id,
+      period: 'daily',
+      start: '2099-07-01',
+      end: '2099-07-05', // 5 days > max 3 days
+    });
+    // Non-finance admin blocked with 403 even if confirm: true
+    await adminCall(
+      'ops/bookings',
+      {
+        action: 'confirm',
+        key: crypto.randomUUID(),
+        id: overBkg.id,
+        revision: 1,
+        confirm: true,
+        reason: 'Trying override without finance',
+      },
+      403,
+      secCookie,
+    );
+    // Finance admin without confirm gets 409 warning
+    await adminCall(
+      'ops/bookings',
+      { action: 'confirm', key: crypto.randomUUID(), id: overBkg.id, revision: 1 },
+      409,
+    );
+    // Finance admin with confirm + reason overrides max_duration on confirm AND on extend
+    await adminCall('ops/bookings', {
+      action: 'confirm',
+      key: crypto.randomUUID(),
+      id: overBkg.id,
+      revision: 1,
+      confirm: true,
+      reason: 'VIP event 5-day exception',
+    });
+    await adminCall('ops/bookings', {
+      action: 'edit',
+      key: crypto.randomUUID(),
+      id: overBkg.id,
+      revision: 2,
+      start: '2099-07-01',
+      end: '2099-07-06',
+      confirm: true,
+      reason: 'Extend to 6 days with finance approval',
+    });
+    const overRow = (await adminCall('ops/bookings?id=' + overBkg.id)).rows[0];
+    assert.equal(overRow.days, 6);
+
+    // Fix 5 tests: reserve today and today+1 on v1Id -> public /api/vehicles shows unavailable=true & next_available_date = today+2 with NO customer/booking details
+    const t0 = today();
+    const t1 = add(t0, 1);
+    const t2 = add(t0, 2);
+    const blkBkg = await adminCall('ops/bookings', {
+      action: 'create',
+      key: crypto.randomUUID(),
+      customer_id: cus.id,
+      listing_id: v1Id,
+      period: 'daily',
+      start: t0,
+      end: t1,
+    });
+    await adminCall('ops/bookings', {
+      action: 'confirm',
+      key: crypto.randomUUID(),
+      id: blkBkg.id,
+      revision: 1,
+    });
+    const pubList = await (await fetch(app.origin + '/api/vehicles')).json();
+    const pubV1 = pubList.find((v) => v.id === v1Id);
+    assert.equal(pubV1.unavailable, true);
+    assert.equal(pubV1.next_available_date, t2);
+    assert.equal('customer' in pubV1 || 'booking_id' in pubV1 || 'owner_id' in pubV1, false);
+
+    // When active booking on v2Id is overdue (end < today), next_available_date is null
+    const overdueBkg = await adminCall('ops/bookings', {
+      action: 'create',
+      key: crypto.randomUUID(),
+      customer_id: cus.id,
+      listing_id: v2Id,
+      period: 'daily',
+      start: '2025-01-01',
+      end: '2025-01-01',
+    });
+    await adminCall('ops/bookings', {
+      action: 'confirm',
+      key: crypto.randomUUID(),
+      id: overdueBkg.id,
+      revision: 1,
+    });
+    await adminCall('ops/bookings', {
+      action: 'handover',
+      key: crypto.randomUUID(),
+      id: overdueBkg.id,
+      revision: 2,
+      notes: 'Overdue check',
+      confirm: true,
+    });
+    const pubV2 = (await (await fetch(app.origin + '/api/vehicles')).json()).find((v) => v.id === v2Id);
+    assert.equal(pubV2.unavailable, true);
+    assert.equal(pubV2.next_available_date, null);
+
+    // Fix 3 test: >1 MB evidence upload blocked with 413 when fileMB = 1
+    const bigBase64 = Buffer.alloc(1048576 + 512, 0xff).toString('base64');
+    await adminCall(
+      'ops/finance',
+      {
+        action: 'finance',
+        key: crypto.randomUUID(),
+        id: blkBkg.id,
+        revision: 2,
+        kind: 'advance',
+        amount: '1000',
+        status: 'received',
+        method: 'UPI',
+        transaction: 'TXN-OVERLIMIT',
+        payer: 'Max Test Customer',
+        recipient: 'Moveon',
+        reason: 'Too large proof',
+        date: '2026-04-01',
+        file: bigBase64,
+        mime: 'image/jpeg',
+      },
+      413,
+    );
+
+    // Test 6: Concurrent same-key double-click on ops/finance creates only ONE payment
+    const raceKey = crypto.randomUUID();
+    const blkRow = (await adminCall('ops/bookings?id=' + blkBkg.id)).rows[0];
+    const [pA, pB] = await Promise.all([
+      adminCall('ops/finance', {
+        action: 'finance',
+        key: raceKey,
+        id: blkBkg.id,
+        revision: blkRow.revision,
+        kind: 'advance',
+        amount: '2500',
+        status: 'received',
+        method: 'UPI',
+        transaction: 'TXN-RACE-1',
+        payer: 'Max Test Customer',
+        recipient: 'Moveon',
+        reason: 'Race advance',
+        date: '2026-04-01',
+      }),
+      adminCall('ops/finance', {
+        action: 'finance',
+        key: raceKey,
+        id: blkBkg.id,
+        revision: blkRow.revision,
+        kind: 'advance',
+        amount: '2500',
+        status: 'received',
+        method: 'UPI',
+        transaction: 'TXN-RACE-1',
+        payer: 'Max Test Customer',
+        recipient: 'Moveon',
+        reason: 'Race advance',
+        date: '2026-04-01',
+      }),
+    ]);
+    assert.equal(pA.id, pB.id);
+    const raceLedger = await adminCall('ops/finance?booking_id=' + blkBkg.id);
+    assert.equal(raceLedger.count, 1);
+
+    // Seed mixed enquiries (4 total, 1 converted -> 25%), deposit refund due, completed payout-pending, refund & payout to populate ALL dashboard metrics & all 10 notification types!
+    for (let i = 0; i < 4; i++) {
+      const eRes = await fetch(app.origin + '/api/enquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({
+          data: {
+            source: 'contact',
+            name: 'KPI Lead ' + i,
+            phone: '988800001' + i,
+            city: 'Chennai',
+            topic: 'Vehicle Rental Enquiry',
+            message: 'Checking vehicle ' + i,
+            consent: 'yes',
+          },
+          turnstile: 'test',
+        }),
+      });
+      assert.equal(eRes.status, 200);
+    }
+    const allEnqs = (await adminCall('ops/enquiries')).rows;
+    // Assign & await response on enquiry[1] -> triggers enquiry_assigned
+    await adminCall('ops/enquiries', {
+      action: 'update',
+      key: crypto.randomUUID(),
+      id: allEnqs[1].id,
+      revision: allEnqs[1].revision,
+      status: 'awaiting_owner_response',
+      assigned: 'local:review',
+      note: 'Checking owner',
+    });
+    // Convert enquiry[0] into a completed, paid booking with held deposit (triggers booking_created, payout_pending, deposit_refund_due) + a refund + charge + payout on another booking
+    const convBkg = await adminCall('ops/bookings', {
+      action: 'create',
+      key: crypto.randomUUID(),
+      enquiry_id: allEnqs[0].id,
+      revision: allEnqs[0].revision,
+      listing_id: v1Id,
+      period: 'daily',
+      start: '2026-02-01',
+      end: '2026-02-01',
+    });
+    await adminCall('ops/bookings', { action: 'confirm', key: crypto.randomUUID(), id: convBkg.id, revision: 1 });
+    await adminCall('ops/bookings', {
+      action: 'handover',
+      key: crypto.randomUUID(),
+      id: convBkg.id,
+      revision: 2,
+      notes: 'Conv handover',
+      confirm: true,
+    });
+    await adminCall('ops/finance', {
+      action: 'finance',
+      key: crypto.randomUUID(),
+      id: convBkg.id,
+      revision: 3,
+      kind: 'deposit',
+      amount: '1000',
+      status: 'received',
+      method: 'UPI',
+      transaction: 'TXN-DEP-CONV',
+      payer: 'KPI Lead 0',
+      recipient: 'Moveon',
+      holder: 'Moveon',
+      reason: 'Deposit held for refund due',
+      date: '2026-02-01',
+    });
+    await adminCall('ops/finance', {
+      action: 'finance',
+      key: crypto.randomUUID(),
+      id: convBkg.id,
+      revision: 4,
+      kind: 'balance',
+      amount: '10000',
+      status: 'received',
+      method: 'UPI',
+      transaction: 'TXN-BAL-CONV',
+      payer: 'KPI Lead 0',
+      recipient: 'Moveon',
+      reason: 'Full rent settled',
+      date: '2026-02-01',
+    });
+    await adminCall('ops/bookings', {
+      action: 'return',
+      key: crypto.randomUUID(),
+      id: convBkg.id,
+      revision: 5,
+      notes: 'Conv return clean',
+      refundDue: '2026-02-02', // <= today -> triggers Deposit refund due + Payout pending
+    });
+
+    // Fix 2 + Test 9: Run standalone runReminders TWICE concurrently with ops/notifications -> zero duplicate reminder rows & all 10 types rendered!
+    const [rCountA, rCountB, notifList] = await Promise.all([
+      runReminders(app.db),
+      runReminders(app.db),
+      adminCall('ops/notifications?export=1'),
+    ]);
+    assert.ok(rCountA + rCountB >= 1);
+    assert.equal(await runReminders(app.db), 0); // immediate third run creates 0 new duplicates
+    const dupReminders = (
+      await app.db.query(
+        "SELECT action,record,count(*)::int AS c FROM moveon.activity WHERE admin='system' GROUP BY action,record HAVING count(*)>1",
+      )
+    ).rows;
+    assert.deepEqual(dupReminders, []);
+
+    const seenPrefixes = new Map([
+      ['owner_registration', /^T1_OWNER /],
+      ['listing_submitted', /^T2_SUBMIT /],
+      ['listing_decision', /^T3_DECISION /],
+      ['enquiry_created', /^T4_ENQ_NEW /],
+      ['enquiry_assigned', /^T5_ENQ_ASSIGN /],
+      ['booking_created', /^T6_BOOKING /],
+      ['payment_recorded', /^T7_PAY /],
+      ['reminder_due', /^T8_REMIND /],
+      ['deposit_refund_due', /^T9_DEPREF /],
+      ['payout_pending', /^T10_PAYOUT /],
+    ]);
+    for (const [typeKey, pattern] of seenPrefixes) {
+      const match = notifList.rows.find((n) => n.type === typeKey);
+      assert.ok(match, 'Missing notification type ' + typeKey);
+      assert.equal(match.failure, null, typeKey + ' failed recipient resolution');
+      assert.match(match.message, pattern, typeKey + ' wrong template: ' + match.message);
+    }
+
+    // Test 7: Actual values of Average approval time (~3.0h from ~2h and ~4h) and Enquiry conversion rate (1/4 = 25%)
+    const dashAll = await adminCall('ops/dashboard');
+    const avgApproval = dashAll.kpis.find((k) => k.label === 'Average approval time');
+    assert.ok(avgApproval.total >= 2.9 && avgApproval.total <= 3.1, 'Expected ~3h got ' + avgApproval.total);
+    const convRate = dashAll.kpis.find((k) => k.label === 'Enquiry conversion rate');
+    assert.equal(convRate.total, 25);
+
+    // Test 8: EVERY metric (count + money + booked days) matches its target list total — unfiltered AND filtered by city + date!
+    for (const dashQuery of ['', '?city=Chennai', '?from=2026-01-01&to=2027-01-01']) {
+      const d = await adminCall('ops/dashboard' + dashQuery);
+      for (const m of d.metrics) {
+        assert.ok(m.target, 'Missing target on ' + m.label);
+        const qStr = new URLSearchParams({ ...m.target.filters, export: '1' }).toString();
+        const targetRes = await adminCall('ops/' + m.target.section + '?' + qStr);
+        const actual = m.value
+          ? targetRes.rows.reduce((sum, r) => sum + Number(r[m.value] || 0), 0)
+          : targetRes.rows.length;
+        assert.equal(actual, m.total, dashQuery + ' · ' + m.label + ' mismatch on ' + m.target.section + '?' + qStr);
+      }
     }
   } finally {
     await app.close();

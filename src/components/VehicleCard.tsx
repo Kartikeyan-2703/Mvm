@@ -31,7 +31,7 @@ export function VehicleCard({ vehicle, estimatedRent }: VehicleCardProps) {
           className="absolute top-3 left-3 bg-[#EAF5D8] text-[#18221D] border border-[#D4E7BA]/80 font-semibold px-3 py-1 rounded-full text-label-sm shadow-sm"
           data-design-text-token="label-sm"
         >
-          {vehicle.type}{vehicle.availableFrom==='Unavailable'?' · Unavailable':''}
+          {vehicle.type}{vehicle.availableFrom.startsWith('Unavailable')?' · Unavailable':''}
         </span>
         <button
           type="button"

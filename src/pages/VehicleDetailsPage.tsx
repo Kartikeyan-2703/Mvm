@@ -60,11 +60,15 @@ function VehicleDetailsContent({vehicle, vehicles}: { vehicle: Rental; vehicles:
                 {vehicle.type}
               </span>
               <span
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success-container text-on-success-container text-label-sm"
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm ${
+                  vehicle.availableFrom.startsWith('Unavailable')
+                    ? 'bg-accent-container text-on-accent-container'
+                    : 'bg-success-container text-on-success-container'
+                }`}
                 data-design-text-token="label-sm"
               >
                 <span className="material-symbols-outlined text-label-sm" aria-hidden="true">
-                  check_circle
+                  {vehicle.availableFrom.startsWith('Unavailable') ? 'event_busy' : 'check_circle'}
                 </span>
                 {vehicle.availableFrom}
               </span>

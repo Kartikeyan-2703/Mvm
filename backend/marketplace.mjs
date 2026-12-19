@@ -370,7 +370,27 @@ export function marketplace({ db, storage, auth, json }) {
     }
     if (get && url === '/api/vehicles')
       return q(
-        "SELECT v.*,l.featured,EXISTS(SELECT 1 FROM moveon.operations WHERE listing_id=v.id AND status='active' AND data->>'end'<to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD')) OR EXISTS(SELECT 1 FROM moveon.reserved_days WHERE listing_id=v.id AND day=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (expires IS NULL OR expires>now())) AS unavailable FROM moveon.catalogue v JOIN moveon.listings l USING(id) ORDER BY l.featured NULLS LAST,l.submitted_at DESC",
+        `SELECT v.*,l.featured,
+        EXISTS(SELECT 1 FROM moveon.operations WHERE listing_id=v.id AND status='active' AND data->>'end'<to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD')) OR EXISTS(SELECT 1 FROM moveon.reserved_days WHERE listing_id=v.id AND day=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (expires IS NULL OR expires>now())) AS unavailable,
+        CASE
+          WHEN EXISTS(SELECT 1 FROM moveon.operations WHERE listing_id=v.id AND status='active' AND data->>'end'<to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD')) THEN NULL
+          WHEN EXISTS(SELECT 1 FROM moveon.reserved_days WHERE listing_id=v.id AND day=(now() AT TIME ZONE 'Asia/Kolkata')::date AND (expires IS NULL OR expires>now())) THEN (
+            SELECT g.day::date::text
+            FROM generate_series(
+              GREATEST((now() AT TIME ZONE 'Asia/Kolkata')::date + 1, COALESCE(l.available_from, (now() AT TIME ZONE 'Asia/Kolkata')::date + 1)),
+              GREATEST((now() AT TIME ZONE 'Asia/Kolkata')::date + 1, COALESCE(l.available_from, (now() AT TIME ZONE 'Asia/Kolkata')::date + 1)) + 365,
+              interval '1 day'
+            ) AS g(day)
+            WHERE NOT EXISTS(
+              SELECT 1 FROM moveon.reserved_days r
+              WHERE r.listing_id=v.id AND r.day=g.day::date AND (r.expires IS NULL OR r.expires>now())
+            )
+            ORDER BY g.day
+            LIMIT 1
+          )
+          ELSE NULL
+        END AS next_available_date
+        FROM moveon.catalogue v JOIN moveon.listings l USING(id) ORDER BY l.featured NULLS LAST,l.submitted_at DESC`,
       );
     if (get && url.startsWith('/api/vehicles/photos/')) {
       const key = url.split('/').at(-1);

@@ -114,18 +114,18 @@ async function mutate(q, section, b, p, admin) {
     if (b.action === 'retry') {
       allowed(p, 'settings');
       const [event] = await q(
-        "SELECT a.id,a.action,a.section,a.after_value->>'reference' AS reference,a.after_value->>'status' AS status,l.failure,l.attempt FROM moveon.activity a JOIN moveon.delivery_log l ON l.event=a.id WHERE a.id=$1 ORDER BY l.attempt DESC LIMIT 1",
+        "SELECT a.id,a.action,a.section,a.after_value->>'reference' AS reference,a.after_value->>'status' AS status,a.after_value->>'assigned' AS assigned,l.failure,l.attempt FROM moveon.activity a JOIN moveon.delivery_log l ON l.event=a.id WHERE a.id=$1 ORDER BY l.attempt DESC LIMIT 1",
         b.id,
       );
       ensure(event, 404);
-      await recordMail(q, config, event, true);
+      await recordMail(q, resolveMailConfig(config, event).config, event, true);
       return {};
     }
     await q('INSERT INTO moveon.seen VALUES($1,$2) ON CONFLICT DO NOTHING', b.id, admin);
     return {};
   }
   if (section === 'finance' && b.file) allowed(p, 'documents');
-  if (section === 'finance') return movement(q, b, admin, p.includes('staff'));
+  if (section === 'finance') return movement(q, b, admin, p.includes('staff'), config);
   if (section === 'calendar' || section === 'bookings') {
     if (b.file) allowed(p, 'documents');
     ensure(
@@ -546,8 +546,24 @@ const noticeTypes = {
           ? 'reminder_due'
           : 'payment_recorded',
 };
-async function notices(q, p, admin) {
-  const config = await settings(q);
+function resolveMailConfig(config, event) {
+  const rules =
+    config.notificationRules && typeof config.notificationRules === 'object' ? config.notificationRules : {};
+  const type = (noticeTypes[event.section] || (() => 'booking_created'))(event);
+  const override = rules[type] || {};
+  return {
+    type,
+    config: {
+      ...config,
+      recipients: override.recipients || config.recipients,
+      template: override.template || config.template,
+    },
+  };
+}
+export async function generateReminders(q, configInput) {
+  await q('SELECT pg_advisory_xact_lock(736)');
+  const config = configInput || (await settings(q));
+  let created = 0;
   for (const r of await bookings(q, true)) {
     const soon = add(today(), Number(config.reminderDays || 7));
     const reminders = [
@@ -573,31 +589,36 @@ async function notices(q, p, admin) {
       ]);
       if (
         (await q('INSERT INTO moveon.reminders VALUES($1) ON CONFLICT DO NOTHING RETURNING key', key)).length
-      )
+      ) {
         await q(
           "INSERT INTO moveon.activity(admin,section,record,action) VALUES('system',$1,$2,$3)",
           section,
           r.id,
           action,
         );
+        created++;
+      }
     }
   }
+  return created;
+}
+export async function runReminders(db) {
+  return db.transaction(async (tx) =>
+    generateReminders(async (sql, ...args) => (await tx.query(sql, args)).rows),
+  );
+}
+async function notices(q, p, admin) {
+  const config = await settings(q);
+  await generateReminders(q, config);
   const events = await q(
     "SELECT a.id,a.section,a.record,a.action,a.created_at,log.attempt,log.failure,log.message,a.after_value->>'reference' AS reference,a.after_value->>'status' AS status,a.after_value->>'assigned' AS assigned,s.event IS NOT NULL AS read FROM moveon.activity a LEFT JOIN LATERAL(SELECT attempt,failure,message FROM moveon.delivery_log WHERE event=a.id ORDER BY attempt DESC LIMIT 1) log ON true LEFT JOIN moveon.seen s ON s.event=a.id AND s.admin=$1 WHERE a.section IN ('owners','listings','enquiries','bookings','finance') AND a.action NOT IN ('Export CSV','Viewed document','Viewed private file') ORDER BY a.id DESC",
     admin,
   );
-  const rules = config.notificationRules && typeof config.notificationRules === 'object' ? config.notificationRules : {};
   for (const event of events) {
-    const type = (noticeTypes[event.section] || (() => 'booking_created'))(event);
-    event.type = type;
+    const resolved = resolveMailConfig(config, event);
+    event.type = resolved.type;
     if (!event.attempt) {
-      const override = rules[type] || {};
-      const resolvedConfig = {
-        ...config,
-        recipients: override.recipients || config.recipients,
-        template: override.template || config.template,
-      };
-      const { attempt, message, failure } = await recordMail(q, resolvedConfig, event);
+      const { attempt, message, failure } = await recordMail(q, resolved.config, event);
       Object.assign(event, { attempt, message, failure });
     }
   }
@@ -1220,6 +1241,7 @@ export async function operations(db, auth, user, section, b, f, res) {
           .map((e) => ({ id: e.id, label: e.reference + ' · ' + e.kind + ' · ₹' + e.amount / 100 }));
       }
     }
-    return { count, rows, metrics, kpis, choices, recent, calendar };
+    const fileMB = Number((await settings(q)).fileMB || 10);
+    return { count, rows, metrics, kpis, choices, recent, calendar, fileMB };
   });
 }

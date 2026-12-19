@@ -4,6 +4,7 @@ import { human, money } from './admin';
 
 interface Published {
   unavailable: boolean;
+  next_available_date?: string | null;
   featured: number | null;
   id: string;
   title: string;
@@ -35,8 +36,17 @@ interface Published {
 export interface Rental extends Vehicle {
   featured: number | null;
   availableFromDate: string;
+  nextAvailableDate: string | null;
   headline: string;
   priceLabels: Record<string, string>;
+}
+function formatShortDate(iso: string) {
+  return new Date(iso + 'T00:00:00+05:30').toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
 }
 function adapt(v: Published, index: number): Rental {
   const gallery = v.photos.map((key) => ({ src: '/api/vehicles/photos/' + key, alt: v.title }));
@@ -83,8 +93,13 @@ function adapt(v: Published, index: number): Rental {
     dimensions: [v.length, v.width, v.height].join(' × ') + ' ' + v.dimension_unit,
     suitableBusiness:
       [v.event_use && 'Events', v.business_use && 'Business'].filter(Boolean).join(', ') || 'Ask Moveon',
-    availableFrom: v.unavailable ? 'Unavailable' : v.available_from?.slice(0, 10) || human(v.availability),
+    availableFrom: v.unavailable
+      ? v.next_available_date
+        ? 'Unavailable today · Next available ' + formatShortDate(v.next_available_date)
+        : 'Unavailable today · Next dates on request'
+      : v.available_from?.slice(0, 10) || human(v.availability),
     availableFromDate: v.available_from?.slice(0, 10) || '',
+    nextAvailableDate: v.next_available_date ?? null,
     specs: v.equipment.map((k) => ({ title: human(k), icon: 'check_circle', description: 'Included' })),
   };
 }

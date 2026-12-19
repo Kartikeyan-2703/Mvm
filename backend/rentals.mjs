@@ -1,5 +1,6 @@
 import { ensure } from './errors.mjs';
 import { today } from '../shared/enquiries.ts';
+import { uploads } from '../shared/listingValidation.ts';
 import { inspectFile } from './verify-file.mjs';
 
 export const required = (v) => {
@@ -188,10 +189,11 @@ async function reserve(q, r, expires = null) {
     expires,
   );
 }
-async function evidence(q, r, b, admin) {
+async function evidence(q, r, b, admin, maxBytes = uploads.maxBytes) {
   if (!b.file) return;
   ensure(typeof b.file === 'string', 422);
   const bytes = Buffer.from(b.file, 'base64');
+  ensure(bytes.length <= maxBytes, 413, 'The file exceeds the upload limit.');
   const photo = ['handover', 'return', 'condition'].includes(b.action);
   const clean = await inspectFile(
     { kind: photo ? 'photos' : 'documents', mime: b.mime, bytes: bytes.length },
@@ -397,10 +399,18 @@ export async function rental(q, b, admin, config, finance) {
     }
     if (!['pending', 'draft', 'awaiting_confirmation'].includes(status)) {
       ensure(
-        d.days >= d.min && (!d.max || d.days <= d.max) && (!d.availableFrom || d.start >= d.availableFrom),
+        d.days >= d.min && (!d.availableFrom || d.start >= d.availableFrom),
         422,
         'Dates are outside the vehicle availability or rental duration limits.',
       );
+      if (d.max && d.days > d.max) {
+        ensure(finance, 403, 'Finance permission required to override maximum rental duration.');
+        ensure(
+          b.confirm === true && typeof b.reason === 'string' && b.reason.trim(),
+          409,
+          'Exceeds maximum rental duration. Confirm with a reason to override.',
+        );
+      }
       const units =
         d.period === 'event'
           ? 1
@@ -498,7 +508,7 @@ export async function rental(q, b, admin, config, finance) {
       r.id,
     );
   }
-  await evidence(q, r, b, admin);
+  await evidence(q, r, b, admin, Math.min(uploads.maxBytes, Number(config?.fileMB || 10) * 1048576));
   const result = await save(q, r, status, d);
   const after = totals(result, entries);
   ensure(
@@ -509,7 +519,7 @@ export async function rental(q, b, admin, config, finance) {
   return result;
 }
 
-export async function movement(q, b, admin, superAdmin) {
+export async function movement(q, b, admin, superAdmin, config = {}) {
   const [r] = await q("SELECT * FROM moveon.operations WHERE section='bookings' AND id=$1 FOR UPDATE", b.id);
   revision(r, b);
   required(b.reason);
@@ -561,7 +571,13 @@ export async function movement(q, b, admin, superAdmin) {
       409,
       'Insufficient owner balance.',
     );
-    await evidence(q, result, { ...b, action: 'proof' }, admin);
+    await evidence(
+      q,
+      result,
+      { ...b, action: 'proof' },
+      admin,
+      Math.min(uploads.maxBytes, Number(config?.fileMB || 10) * 1048576),
+    );
     await save(q, r, r.status, r.data);
     return result;
   }
@@ -677,7 +693,13 @@ export async function movement(q, b, admin, superAdmin) {
     422,
     'Adjustment exceeds the remaining amount.',
   );
-  await evidence(q, entry, { ...b, action: 'proof' }, admin);
+  await evidence(
+    q,
+    entry,
+    { ...b, action: 'proof' },
+    admin,
+    Math.min(uploads.maxBytes, Number(config?.fileMB || 10) * 1048576),
+  );
   await save(q, r, r.status, r.data);
   return entry;
 }

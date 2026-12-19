@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { uploadService } from '../../services/uploadService';
-import { validateFile } from '../../../shared/listingValidation';
+import { uploads, validateFile } from '../../../shared/listingValidation';
 
 export type Kind = 'photos' | 'documents';
 export interface Attachment {
@@ -29,7 +29,7 @@ export function metadata(item: Attachment) {
   };
 }
 
-export function useAttachments(initial: Attachment[] = []) {
+export function useAttachments(initial: Attachment[] = [], maxBytes = uploads.maxBytes) {
   const [session] = useState(uploadService.createSession);
   const [items, setItems] = useState<Attachment[]>(initial);
   const resources = useRef(new Map<string, { controller: AbortController; url: string }>());
@@ -89,7 +89,7 @@ export function useAttachments(initial: Attachment[] = []) {
     );
     added.forEach((item) => {
       const valid = validateFile(kind, metadata(item));
-      if (!valid.type || !valid.size) {
+      if (!valid.type || !valid.size || item.file.size > maxBytes) {
         resources.current.set(item.id, { url: item.url, controller: new AbortController() });
         return;
       }

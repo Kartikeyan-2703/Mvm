@@ -181,7 +181,7 @@ export function sections(
           f('equipment', 'Included equipment', 'multi', included, true),
           ...(v('equipment')?.includes('serving_window') ? [num('serving_windows', 'Serving windows')] : []),
           select('equipment_condition', 'Equipment condition', conditions, true),
-          ...(equipment.some((k) => k.startsWith('other_') && v('equipment')?.includes(k))
+          ...(included.some((k) => k.startsWith('other_') && v('equipment')?.includes(k))
             ? [notes('equipment_other', 'Other equipment details')]
             : []),
           notes('equipment_notes', 'Equipment notes'),

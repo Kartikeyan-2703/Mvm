@@ -587,6 +587,7 @@ export function Operations({
             row={seed || row}
             options={data.choices}
             canFinance={can('finance')}
+            fileMB={data.fileMB}
             section={section}
             action={action}
             cancel={back}

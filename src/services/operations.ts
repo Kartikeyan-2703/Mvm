@@ -12,6 +12,7 @@ export type ResponseData = {
   rows: Item[];
   count: number;
   choices: Record<string, { id: string; label: string }[]>;
+  fileMB?: number;
   metrics?: {
     label: string;
     value: string;
@@ -58,8 +59,8 @@ export const forms: Record<string, string> = {
   enquiries: 'status assigned follow_up note reason',
   create: 'listing_id customer_id name phone period start end assigned agreement terms tax confirm',
   convert: 'listing_id period start end assigned terms tax',
-  confirm: 'advance dueDate quotedOwner quotedPrice reason',
-  edit: 'start end terms advance dueDate reason',
+  confirm: 'advance dueDate quotedOwner quotedPrice reason confirm',
+  edit: 'start end terms advance dueDate reason confirm',
   agreement: 'exempt file',
   condition: 'file',
   handover: 'time notes file confirm',
